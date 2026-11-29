@@ -3,7 +3,7 @@ import { channelLink, loadChannels } from "./playlist";
 
 function desktopLogoUrl(value: string): string {
   // LiveTGTV escapes underscores in M3U attributes; remove the escape before parsing.
-  const raw = String(value || "").trim().replace(/&amp;/gi, "&").replaceAll(String.fromCharCode(92) + "_", "_");
+  const raw = String(value || "").trim().replace(/&amp;/gi, "&").split(String.fromCharCode(92) + "_").join("_");
   if (!raw) return "";
   if (raw.toLowerCase().startsWith("data:image/")) return raw;
   try {
