@@ -2,15 +2,17 @@ import { Post, ProviderContext } from "../types";
 import { channelLink, loadChannels } from "./playlist";
 
 function desktopLogoUrl(value: string): string {
-  const raw = String(value || "").trim().replace(/&amp;/gi, "&");
+  // LiveTGTV escapes underscores in M3U attributes; remove the escape before parsing.
+  const raw = String(value || "").trim().replace(/&amp;/gi, "&").split(String.fromCharCode(92) + "_").join("_");
   if (!raw) return "";
-  if (/^data:image\//i.test(raw)) return raw;
+  if (raw.toLowerCase().startsWith("data:image/")) return raw;
   try {
     const url = new URL(raw, "https://livetgtv.lovable.app/");
     if (url.protocol !== "http:" && url.protocol !== "https:") return "";
-    // Vega Desktop uses no-referrer for card images. Fetch public logos through
-    // an image proxy so hotlink-protected logo hosts do not reject the request.
-    return "https://images.weserv.nl/?url=" + encodeURIComponent(url.toString());
+    // Vega Desktop requests card images with no referrer. Use weserv's expected
+    // host/path query format instead of passing an encoded https:// URL.
+    const source = `${url.host}${url.pathname}${url.search}`;
+    return "https://images.weserv.nl/?url=" + encodeURIComponent(source);
   } catch {
     return "";
   }
