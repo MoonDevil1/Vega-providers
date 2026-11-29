@@ -11,7 +11,7 @@ function desktopLogoUrl(value: string): string {
     if (url.protocol !== "http:" && url.protocol !== "https:") return "";
     // Vega Desktop requests card images with no referrer. Use weserv's expected
     // host/path query format instead of passing an encoded https:// URL.
-    const source = \`\${url.host}\${url.pathname}\${url.search}\`;
+    const source = `${url.host}${url.pathname}${url.search}`;
     return "https://images.weserv.nl/?url=" + encodeURIComponent(source);
   } catch {
     return "";
