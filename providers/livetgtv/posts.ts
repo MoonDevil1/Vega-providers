@@ -1,6 +1,31 @@
 import { Post, ProviderContext } from "../types";
 import { channelLink, loadChannels } from "./playlist";
 
+function desktopLogoUrl(value: string): string {
+  const raw = String(value || "").trim().replace(/&amp;/gi, "&");
+  if (!raw) return "";
+  if (/^data:image\//i.test(raw)) return raw;
+  try {
+    const url = new URL(raw, "https://livetgtv.lovable.app/");
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    // Vega Desktop uses no-referrer for card images. Fetch public logos through
+    // an image proxy so hotlink-protected logo hosts do not reject the request.
+    return "https://images.weserv.nl/?url=" + encodeURIComponent(url.toString());
+  } catch {
+    return "";
+  }
+}
+
+function toPost(channel: Awaited<ReturnType<typeof loadChannels>>[number]): Post {
+  return {
+    title: channel.name,
+    link: channelLink(channel.id),
+    image: desktopLogoUrl(channel.logo),
+    tag: channel.group,
+    cornerTag: channel.requiresDrm ? "DRM" : channel.requiresAuthorization ? "Login" : "LIVE",
+  };
+}
+
 export async function getPosts({
   filter,
   page = 1,
@@ -16,13 +41,7 @@ export async function getPosts({
     ? channels.filter((channel) => channel.group === route.slice(6))
     : channels;
   const start = (Math.max(1, page) - 1) * 60;
-  return selected.slice(start, start + 60).map((channel) => ({
-    title: channel.name,
-    link: channelLink(channel.id),
-    image: channel.logo,
-    tag: channel.group,
-    cornerTag: channel.requiresDrm ? "DRM" : channel.requiresAuthorization ? "Login" : "LIVE",
-  }));
+  return selected.slice(start, start + 60).map(toPost);
 }
 
 export async function getSearchPosts({
@@ -42,11 +61,5 @@ export async function getSearchPosts({
     channel.group.toLowerCase().includes(query)
   );
   const start = (Math.max(1, page) - 1) * 60;
-  return matched.slice(start, start + 60).map((channel) => ({
-    title: channel.name,
-    link: channelLink(channel.id),
-    image: channel.logo,
-    tag: channel.group,
-    cornerTag: channel.requiresDrm ? "DRM" : channel.requiresAuthorization ? "Login" : "LIVE",
-  }));
+  return matched.slice(start, start + 60).map(toPost);
 }
