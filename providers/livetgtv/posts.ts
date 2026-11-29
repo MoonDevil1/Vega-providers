@@ -2,17 +2,16 @@ import { Post, ProviderContext } from "../types";
 import { channelLink, loadChannels } from "./playlist";
 
 function desktopLogoUrl(value: string): string {
-  // The LiveTGTV M3U escapes underscores in quoted attributes (for example,
-  // Star\\_Plus\\_HD.png). Remove those escapes before URL parsing.
-  const raw = String(value || "").trim().replace(/&amp;/gi, "&").replace(/\\\\_/g, "_");
+  // LiveTGTV escapes underscores in M3U attributes; remove the escape before parsing.
+  const raw = String(value || "").trim().replace(/&amp;/gi, "&").replaceAll(String.fromCharCode(92) + "_", "_");
   if (!raw) return "";
-  if (/^data:image\\//i.test(raw)) return raw;
+  if (raw.toLowerCase().startsWith("data:image/")) return raw;
   try {
     const url = new URL(raw, "https://livetgtv.lovable.app/");
     if (url.protocol !== "http:" && url.protocol !== "https:") return "";
-    // Desktop card images are requested with no referrer. Use the image proxy
-    // with its expected host/path form (not an encoded https:// URL).
-    const source = `${url.host}${url.pathname}${url.search}`;
+    // Vega Desktop requests card images with no referrer. Use weserv's expected
+    // host/path query format instead of passing an encoded https:// URL.
+    const source = \`\${url.host}\${url.pathname}\${url.search}\`;
     return "https://images.weserv.nl/?url=" + encodeURIComponent(source);
   } catch {
     return "";
