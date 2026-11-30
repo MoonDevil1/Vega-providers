@@ -216,6 +216,9 @@ export async function loadChannels(ctx: ProviderContext): Promise<LiveChannel[]>
     if (!backup || backup.requiresDrm || backup.requiresAuthorization) return channel;
     return {
       ...channel,
+      // The backup playlist carries the same channel logos. Use its logo when
+      // the primary playlist omits tvg-logo so Desktop still receives artwork.
+      logo: channel.logo || backup.logo,
       fallback: { url: backup.url, type: backup.type, headers: backup.headers },
     };
   });
