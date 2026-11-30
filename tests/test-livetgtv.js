@@ -107,17 +107,18 @@ const providerContext = {
   assert.equal(all[2].cornerTag, "DRM");
   assert.equal(all[4].title, "Cookie Channel");
   assert.equal(all[4].cornerTag, "Login");
-  assert.equal(all[6].title, "Logo Fallback Channel");
+  assert.equal(all[5].title, "Logo Fallback Channel");
   assert.equal(
-    all[6].image,
+    all[5].image,
     "https://wsrv.nl/?url=" + encodeURIComponent("https://example.com/protected-logo.png"),
     "backup artwork should be retained even when its backup stream requires DRM",
   );
 
   const news = await getPosts({ filter: "group:News", page: 1, providerContext });
-  assert.equal(news.length, 2);
+  assert.equal(news.length, 3);
   assert.equal(news[0].title, "Free News");
   assert.equal(news[1].title, "Cookie Channel");
+  assert.equal(news[2].title, "Logo Fallback Channel");
 
   const search = await getSearchPosts({ searchQuery: "public", page: 1, providerContext });
   assert.equal(search.length, 1);
@@ -143,7 +144,7 @@ const providerContext = {
     "11223344556677889900aabbccddeeff": "0011aabbccddeeff0011aabbccddeeff",
   });
 
-  const missingAuth = await getStream({ link: all[5].link, type: "movie", providerContext });
+  const missingAuth = await getStream({ link: all[6].link, type: "movie", providerContext });
   assert.equal(missingAuth.length, 0, "auth-required streams without credentials must not be returned");
 
   const meta = await getMeta({ link: all[0].link, providerContext });
@@ -161,7 +162,7 @@ const providerContext = {
   assert.equal(streams[1].server, "LiveTGTV (Backup)");
   assert.equal(streams[1].link, "https://backup.example.com/news/index.m3u8");
 
-  const protectedBackupStreams = await getStream({ link: all[6].link, type: "movie", providerContext });
+  const protectedBackupStreams = await getStream({ link: all[5].link, type: "movie", providerContext });
   assert.equal(protectedBackupStreams.length, 1, "a DRM-protected backup must not be exposed as a fallback");
   assert.equal(protectedBackupStreams[0].server, "LiveTGTV (Primary)");
 
