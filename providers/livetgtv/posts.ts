@@ -8,6 +8,7 @@ function toPost(channel: Awaited<ReturnType<typeof loadChannels>>[number]): Post
     title: channel.name,
     link: channelLink(channel.id),
     image: desktopLogoUrl(channel.logo),
+    aspectRatio: "1:1",
     tag: channel.group,
     cornerTag: channel.requiresDrm ? "DRM" : channel.requiresAuthorization ? "Login" : "LIVE",
   };
