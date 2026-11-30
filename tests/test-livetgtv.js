@@ -96,7 +96,7 @@ const providerContext = {
   assert.equal(all.length, 6, "all supported playlist channels should be listed");
   assert.equal(all[0].title, "Free News");
   assert.equal(all[0].tag, "News");
-  assert.equal(all[0].image, "https://example.com/news.png");
+  assert.equal(all[0].image, "https://wsrv.nl/?url=" + encodeURIComponent("https://example.com/news.png"), "home cards should use an HTTPS image proxy URL");
   assert.equal(all[2].title, "Protected Channel");
   assert.equal(all[2].cornerTag, "DRM");
   assert.equal(all[4].title, "Cookie Channel");
@@ -136,6 +136,7 @@ const providerContext = {
 
   const meta = await getMeta({ link: all[0].link, providerContext });
   assert.equal(meta.title, "Free News");
+  assert.equal(meta.image, all[0].image, "channel details should use the same desktop-safe logo URL as home cards");
   assert.equal(meta.linkList[0].directLinks[0].link, all[0].link);
 
   const streams = await getStream({ link: all[0].link, type: "movie", providerContext });
