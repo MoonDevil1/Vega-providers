@@ -17,7 +17,7 @@ export async function getMeta({
 
   return {
     title: channel.name,
-    image: desktopLogoUrl(channel.logo),
+    image: desktopLogoUrl(channel.logo, "backdrop"),
     synopsis: channel.group + " • Live TV" + (channel.requiresDrm ? " • DRM required" : channel.requiresAuthorization ? " • Provider authorization required" : ""),
     imdbId: "",
     type: "movie",
