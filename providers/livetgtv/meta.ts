@@ -1,5 +1,6 @@
 import { Info, ProviderContext } from "../types";
 import { channelId, loadChannels } from "./playlist";
+import { desktopLogoUrl } from "./logo";
 
 export async function getMeta({
   link,
@@ -16,7 +17,7 @@ export async function getMeta({
 
   return {
     title: channel.name,
-    image: channel.logo,
+    image: desktopLogoUrl(channel.logo),
     synopsis: channel.group + " • Live TV" + (channel.requiresDrm ? " • DRM required" : channel.requiresAuthorization ? " • Provider authorization required" : ""),
     imdbId: "",
     type: "movie",
