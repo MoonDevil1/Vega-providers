@@ -2,13 +2,12 @@ import { Post, ProviderContext } from "../types";
 import { channelLink, loadChannels } from "./playlist";
 import { desktopLogoUrl } from "./logo";
 
-
 function toPost(channel: Awaited<ReturnType<typeof loadChannels>>[number]): Post {
   return {
     title: channel.name,
     link: channelLink(channel.id),
     image: desktopLogoUrl(channel.logo),
-    aspectRatio: "1:1",
+    aspectRatio: 4 / 3,
     tag: channel.group,
     cornerTag: channel.requiresDrm ? "DRM" : channel.requiresAuthorization ? "Login" : "LIVE",
   };

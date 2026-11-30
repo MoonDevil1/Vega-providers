@@ -4,6 +4,9 @@ const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
 const { genres, parsePlaylistDocument } = require("../dist/livetgtv/catalog");
 
+const cardImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=400&h=300&fit=contain&bg=grey&cbg=grey";
+const backdropImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=1280&h=720&fit=contain&bg=grey&cbg=grey";
+
 const fixture = [
   "\uFEFF#EXTM3U url-tvg=\"https://livetgtv.lovable.app/api/public/tv-eps.xml\"",
   '#EXTINF:-1 tvg-id="free-1" tvg-name="Free News" tvg-logo="https://example.com/news.png" group-title="News",Free News',
@@ -104,7 +107,8 @@ const providerContext = {
   assert.equal(all.length, 8, "all supported playlist channels should be listed");
   assert.equal(all[0].title, "Free News");
   assert.equal(all[0].tag, "News");
-  assert.equal(all[0].image, "https://wsrv.nl/?url=" + encodeURIComponent("https://example.com/news.png"), "home cards should use an HTTPS image proxy URL");
+  assert.equal(all[0].image, cardImage("https://example.com/news.png"), "home cards should use a contained image with a neutral background");
+  assert.equal(all[0].aspectRatio, 4 / 3, "LiveTV cards should use the official 4:3 artwork ratio");
   assert.equal(all[2].title, "Protected Channel");
   assert.equal(all[2].cornerTag, "DRM");
   assert.equal(all[4].title, "Cookie Channel");
@@ -112,13 +116,13 @@ const providerContext = {
   assert.equal(all[5].title, "Logo Fallback Channel");
   assert.equal(
     all[5].image,
-    "https://wsrv.nl/?url=" + encodeURIComponent("https://example.com/protected-logo.png"),
+    cardImage("https://example.com/protected-logo.png"),
     "backup artwork should be retained even when its backup stream requires DRM",
   );
   assert.equal(all[7].title, "Escaped Logo Channel");
   assert.equal(
     all[7].image,
-    "https://wsrv.nl/?url=" + encodeURIComponent("https://example.com/Star_Plus_HD.png"),
+    cardImage("https://example.com/Star_Plus_HD.png"),
     "escaped underscores in live M3U logo URLs must be normalized before proxying",
   );
 
@@ -133,6 +137,7 @@ const providerContext = {
   assert.equal(search.length, 1);
   assert.equal(search[0].title, "Public TV");
   assert.equal(search[0].tag, "Entertainment", "single-quoted M3U attributes should be parsed");
+  assert.equal(search[0].aspectRatio, 4 / 3);
 
   const protectedStreams = await getStream({ link: all[2].link, type: "movie", providerContext });
   assert.equal(protectedStreams.length, 1, "ClearKey streams should now be returned to Vega");
@@ -158,7 +163,7 @@ const providerContext = {
 
   const meta = await getMeta({ link: all[0].link, providerContext });
   assert.equal(meta.title, "Free News");
-  assert.equal(meta.image, all[0].image, "channel details should use the same desktop-safe logo URL as home cards");
+  assert.equal(meta.image, backdropImage("https://example.com/news.png"), "channel details should use landscape artwork with a neutral background");
   assert.equal(meta.linkList[0].directLinks[0].link, all[0].link);
 
   const streams = await getStream({ link: all[0].link, type: "movie", providerContext });
@@ -180,7 +185,7 @@ const providerContext = {
   assert.equal(cookieStreams[0].headers.Cookie, "private-session");
   assert.equal(cookieStreams[0].headers.Referer, "https://example.com/watch");
 
-  console.log("LiveTGTV playlist and DRM playback regression tests passed.");
+  console.log("LiveTGTV playlist, artwork, and DRM playback regression tests passed.");
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;
