@@ -22,6 +22,8 @@ const fixture = [
   '#EXTINF:-1 tvg-id="cookie-1" tvg-name="Cookie Channel" group-title="News",Cookie Channel',
   '#EXTHTTP:{"cookie":"private-session","Referer":"https://example.com/watch"}',
   "https://example.com/cookie.m3u8",
+  '#EXTINF:-1 tvg-id="logo-fallback-1" tvg-name="Logo Fallback Channel" group-title="News",Logo Fallback Channel',
+  "https://example.com/logo-fallback.m3u8",
   '#EXTINF:-1 tvg-id="auth-missing" tvg-name="Missing Auth" group-title="Other",Missing Auth',
   "#EXTVLCOPT:http-cookie=",
   "https://example.com/missing-auth.m3u8",
@@ -31,6 +33,10 @@ const backupFixture = [
   "#EXTM3U",
   '#EXTINF:-1 tvg-id="free-1" tvg-name="Free News" tvg-logo="https://example.com/news.png" group-title="News",Free News',
   "https://backup.example.com/news/index.m3u8",
+  '#EXTINF:-1 tvg-id="logo-fallback-1" tvg-name="Logo Fallback Channel" tvg-logo="https://example.com/protected-logo.png" group-title="News",Logo Fallback Channel',
+  "#KODIPROP:inputstream.adaptive.license_type=clearkey",
+  "#KODIPROP:inputstream.adaptive.license_key=00112233445566778899aabbccddeeff:ffeeddccbbaa99887766554433221100",
+  "https://backup.example.com/protected/index.mpd",
 ].join("\n");
 
 const calls = [];
@@ -93,7 +99,7 @@ const providerContext = {
   assert.deepEqual(groups.map((group) => group.title), ["Entertainment", "News", "Other", "Sports"]);
 
   const all = await getPosts({ filter: "all", page: 1, providerContext });
-  assert.equal(all.length, 6, "all supported playlist channels should be listed");
+  assert.equal(all.length, 7, "all supported playlist channels should be listed");
   assert.equal(all[0].title, "Free News");
   assert.equal(all[0].tag, "News");
   assert.equal(all[0].image, "https://wsrv.nl/?url=" + encodeURIComponent("https://example.com/news.png"), "home cards should use an HTTPS image proxy URL");
@@ -101,6 +107,12 @@ const providerContext = {
   assert.equal(all[2].cornerTag, "DRM");
   assert.equal(all[4].title, "Cookie Channel");
   assert.equal(all[4].cornerTag, "Login");
+  assert.equal(all[6].title, "Logo Fallback Channel");
+  assert.equal(
+    all[6].image,
+    "https://wsrv.nl/?url=" + encodeURIComponent("https://example.com/protected-logo.png"),
+    "backup artwork should be retained even when its backup stream requires DRM",
+  );
 
   const news = await getPosts({ filter: "group:News", page: 1, providerContext });
   assert.equal(news.length, 2);
@@ -148,6 +160,10 @@ const providerContext = {
   assert.equal(streams[0].headers.Referer, "https://example.com/");
   assert.equal(streams[1].server, "LiveTGTV (Backup)");
   assert.equal(streams[1].link, "https://backup.example.com/news/index.m3u8");
+
+  const protectedBackupStreams = await getStream({ link: all[6].link, type: "movie", providerContext });
+  assert.equal(protectedBackupStreams.length, 1, "a DRM-protected backup must not be exposed as a fallback");
+  assert.equal(protectedBackupStreams[0].server, "LiveTGTV (Primary)");
 
   const cookieStreams = await getStream({ link: all[4].link, type: "movie", providerContext });
   assert.equal(cookieStreams.length, 1, "playlist-provided cookie credentials should be passed to playback");
