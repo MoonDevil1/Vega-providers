@@ -213,13 +213,15 @@ export async function loadChannels(ctx: ProviderContext): Promise<LiveChannel[]>
 
   return primary.channels.map((channel) => {
     const backup = matchFallback(channel, backups);
-    if (!backup || backup.requiresDrm || backup.requiresAuthorization) return channel;
+    if (!backup) return channel;
     return {
       ...channel,
-      // The backup playlist carries the same channel logos. Use its logo when
-      // the primary playlist omits tvg-logo so Desktop still receives artwork.
+      // Artwork is independent of playback eligibility: keep the backup logo
+      // even when its stream needs DRM or authorization and cannot be a fallback.
       logo: channel.logo || backup.logo,
-      fallback: { url: backup.url, type: backup.type, headers: backup.headers },
+      ...(!backup.requiresDrm && !backup.requiresAuthorization
+        ? { fallback: { url: backup.url, type: backup.type, headers: backup.headers } }
+        : {}),
     };
   });
 }
