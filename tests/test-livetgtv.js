@@ -27,6 +27,8 @@ const fixture = [
   '#EXTINF:-1 tvg-id="auth-missing" tvg-name="Missing Auth" group-title="Other",Missing Auth',
   "#EXTVLCOPT:http-cookie=",
   "https://example.com/missing-auth.m3u8",
+  '#EXTINF:-1 tvg-id="escaped-logo-1" tvg-name="Escaped Logo Channel" tvg-logo="https://example.com/Star\\_Plus\\_HD.png" group-title="News",Escaped Logo Channel',
+  "https://example.com/escaped-logo.m3u8",
 ].join("\n");
 
 const backupFixture = [
@@ -99,7 +101,7 @@ const providerContext = {
   assert.deepEqual(groups.map((group) => group.title), ["Entertainment", "News", "Other", "Sports"]);
 
   const all = await getPosts({ filter: "all", page: 1, providerContext });
-  assert.equal(all.length, 7, "all supported playlist channels should be listed");
+  assert.equal(all.length, 8, "all supported playlist channels should be listed");
   assert.equal(all[0].title, "Free News");
   assert.equal(all[0].tag, "News");
   assert.equal(all[0].image, "https://wsrv.nl/?url=" + encodeURIComponent("https://example.com/news.png"), "home cards should use an HTTPS image proxy URL");
@@ -113,12 +115,19 @@ const providerContext = {
     "https://wsrv.nl/?url=" + encodeURIComponent("https://example.com/protected-logo.png"),
     "backup artwork should be retained even when its backup stream requires DRM",
   );
+  assert.equal(all[7].title, "Escaped Logo Channel");
+  assert.equal(
+    all[7].image,
+    "https://wsrv.nl/?url=" + encodeURIComponent("https://example.com/Star_Plus_HD.png"),
+    "escaped underscores in live M3U logo URLs must be normalized before proxying",
+  );
 
   const news = await getPosts({ filter: "group:News", page: 1, providerContext });
-  assert.equal(news.length, 3);
+  assert.equal(news.length, 4);
   assert.equal(news[0].title, "Free News");
   assert.equal(news[1].title, "Cookie Channel");
   assert.equal(news[2].title, "Logo Fallback Channel");
+  assert.equal(news[3].title, "Escaped Logo Channel");
 
   const search = await getSearchPosts({ searchQuery: "public", page: 1, providerContext });
   assert.equal(search.length, 1);
