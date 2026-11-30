@@ -1,11 +1,9 @@
 /**
  * Normalize LiveTGTV playlist logos for Vega Desktop.
- *
- * Desktop's card image loader is more reliable with an HTTPS image URL.
- * wsrv.nl accepts the complete source URL (including its scheme) in its
- * url parameter, which also lets it fetch HTTPS-only image hosts correctly.
+ * Match the official LiveTGTV provider's image treatment: resize with
+ * contain-fit and add a neutral background so transparent logos remain visible.
  */
-export function desktopLogoUrl(value: string): string {
+export function desktopLogoUrl(value: string, layout: "card" | "backdrop" = "card"): string {
   const raw = String(value || "")
     .trim()
     .replace(/&amp;/gi, "&")
@@ -18,7 +16,10 @@ export function desktopLogoUrl(value: string): string {
   try {
     const url = new URL(raw, "https://livetgtv.lovable.app/");
     if (url.protocol !== "http:" && url.protocol !== "https:") return "";
-    return "https://wsrv.nl/?url=" + encodeURIComponent(url.href);
+    const size = layout === "backdrop"
+      ? "&w=1280&h=720&fit=contain"
+      : "&w=400&h=300&fit=contain";
+    return "https://wsrv.nl/?url=" + encodeURIComponent(url.href) + size + "&bg=grey&cbg=grey";
   } catch {
     return "";
   }
