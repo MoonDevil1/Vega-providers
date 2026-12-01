@@ -1,5 +1,5 @@
 import { Stream, StreamDrm, ProviderContext } from "../types";
-import { channelId, loadChannels } from "./playlist";
+import { channelId, loadChannels, parseResponseJson } from "./playlist";
 
 const CHANNEL_API_URL = "https://livetgtv.lovable.app/api/public/channels";
 
@@ -68,13 +68,12 @@ function normalizeDrm(value: ChannelDetails["drm"]): StreamDrm | undefined {
 }
 
 function parseDetails(data: unknown): ChannelDetails | null {
-  if (data && typeof data === "object") return data as ChannelDetails;
-  if (typeof data === "string") {
-    try {
-      return JSON.parse(data) as ChannelDetails;
-    } catch {}
+  try {
+    const value = parseResponseJson(data);
+    return value && typeof value === "object" ? value as ChannelDetails : null;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 export async function getStream({
@@ -108,6 +107,7 @@ export async function getStream({
       const response = await providerContext.axios.get(
         `${CHANNEL_API_URL}/${encodeURIComponent(apiId)}`,
         {
+          responseType: "arraybuffer",
           headers: {
             Accept: "application/json",
             "Cache-Control": "no-cache",
