@@ -42,7 +42,7 @@ async function loadChannelLogoIndex(ctx: ProviderContext): Promise<ChannelLogoIn
   }
   if (channelLogoIndexRequest) return channelLogoIndexRequest;
 
-  channelLogoIndexRequest = (async () => {
+  const request = (async () => {
     try {
       const response = await ctx.axios.get("https://livetgtv.lovable.app/api/public/channels", {
         headers: {
@@ -75,7 +75,8 @@ async function loadChannelLogoIndex(ctx: ProviderContext): Promise<ChannelLogoIn
       channelLogoIndexRequest = undefined;
     }
   })();
-  return channelLogoIndexRequest;
+  channelLogoIndexRequest = request;
+  return request;
 }
 
 function apiLogoForChannel(channel: LiveChannel, index: ChannelLogoIndex): string {
