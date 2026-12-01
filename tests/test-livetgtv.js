@@ -4,8 +4,8 @@ const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
 const { genres, parsePlaylistDocument, decodeResponseText, parseResponseJson } = require("../dist/livetgtv/catalog");
 
-const cardImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=400&h=300&fit=contain&bg=grey&cbg=grey";
-const backdropImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=1280&h=720&fit=contain&bg=grey&cbg=grey";
+const cardImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=400&h=300&fit=contain&bg=grey&cbg=grey&output=png";
+const backdropImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=1280&h=720&fit=contain&bg=grey&cbg=grey&output=png";
 
 const fixture = [
   "\uFEFF#EXTM3U url-tvg=\"https://livetgtv.lovable.app/api/public/tv-eps.xml\"",

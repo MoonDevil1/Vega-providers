@@ -1,7 +1,7 @@
 /**
  * Normalize LiveTGTV playlist logos for Vega Desktop.
- * Match the official LiveTGTV provider's image treatment: resize with
- * contain-fit and add a neutral background so transparent logos remain visible.
+ * The LiveTGTV API serves some live-event artwork as SVG. Force a PNG
+ * response so Electron/native image decoders receive a consistent raster.
  */
 export function desktopLogoUrl(value: string, layout: "card" | "backdrop" = "card"): string {
   const raw = String(value || "")
@@ -19,7 +19,7 @@ export function desktopLogoUrl(value: string, layout: "card" | "backdrop" = "car
     const size = layout === "backdrop"
       ? "&w=1280&h=720&fit=contain"
       : "&w=400&h=300&fit=contain";
-    return "https://wsrv.nl/?url=" + encodeURIComponent(url.href) + size + "&bg=grey&cbg=grey";
+    return "https://wsrv.nl/?url=" + encodeURIComponent(url.href) + size + "&bg=grey&cbg=grey&output=png";
   } catch {
     return "";
   }
