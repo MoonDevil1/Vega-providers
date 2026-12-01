@@ -28,6 +28,24 @@ type ChannelLogoIndex = {
   byName: Map<string, string>;
 };
 
+export function decodeResponseText(data: unknown): string {
+  if (typeof data === "string") return data;
+  let bytes: Uint8Array;
+  if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
+  else if (ArrayBuffer.isView(data)) bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  else if (Array.isArray(data)) bytes = Uint8Array.from(data as number[]);
+  else return String(data ?? "");
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += 8192) chunks.push(String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 8192))));
+  return decodeURIComponent(escape(chunks.join("")));
+}
+
+export function parseResponseJson(data: unknown): any {
+  if (data && typeof data === "object" && !ArrayBuffer.isView(data) &&
+      !(data instanceof ArrayBuffer) && !Array.isArray(data)) return data;
+  return JSON.parse(decodeResponseText(data));
+}
+
 let channelLogoIndexCache: { expiresAt: number; value: ChannelLogoIndex } | undefined;
 let channelLogoIndexRequest: Promise<ChannelLogoIndex> | undefined;
 
@@ -45,6 +63,7 @@ async function loadChannelLogoIndex(ctx: ProviderContext): Promise<ChannelLogoIn
   const request = (async () => {
     try {
       const response = await ctx.axios.get("https://livetgtv.lovable.app/api/public/channels", {
+        responseType: "arraybuffer",
         headers: {
           Accept: "application/json",
           "Cache-Control": "no-cache",
@@ -53,7 +72,8 @@ async function loadChannelLogoIndex(ctx: ProviderContext): Promise<ChannelLogoIn
         timeout: 15000,
         maxRedirects: 5,
       });
-      const records = Array.isArray(response.data?.channels) ? response.data.channels : [];
+      const payload = parseResponseJson(response.data);
+      const records = Array.isArray(payload?.channels) ? payload.channels : [];
       const index = emptyChannelLogoIndex();
       for (const record of records) {
         const logo = typeof record?.logo === "string" ? record.logo.trim() : "";
@@ -227,6 +247,7 @@ export function parsePlaylist(source: string): LiveChannel[] {
 
 export async function loadPlaylist(ctx: ProviderContext): Promise<LivePlaylist> {
   const response = await ctx.axios.get(PLAYLIST_URL, {
+    responseType: "arraybuffer",
     headers: {
       Accept: "audio/x-mpegurl, application/x-mpegURL, text/plain, */*",
       "Cache-Control": "no-cache",
@@ -235,7 +256,7 @@ export async function loadPlaylist(ctx: ProviderContext): Promise<LivePlaylist> 
     timeout: 30000,
     maxRedirects: 5,
   });
-  const source = (typeof response.data === "string" ? response.data : String(response.data ?? "")).replace(/^\uFEFF/, "");
+  const source = decodeResponseText(response.data).replace(/^\uFEFF/, "");
   if (!source.trimStart().startsWith("#EXTM3U")) throw new Error("LiveTGTV did not return a valid M3U playlist");
   const playlist = parsePlaylistDocument(source);
   if (!playlist.channels.length) throw new Error("LiveTGTV playlist contains no supported channel streams");
@@ -262,6 +283,7 @@ export async function loadChannels(ctx: ProviderContext): Promise<LiveChannel[]>
   let backups: LiveChannel[] = [];
   try {
     const response = await ctx.axios.get(FALLBACK_PLAYLIST_URL, {
+      responseType: "arraybuffer",
       headers: {
         Accept: "audio/x-mpegurl, application/x-mpegURL, text/plain, */*",
         "Cache-Control": "no-cache",
@@ -270,7 +292,7 @@ export async function loadChannels(ctx: ProviderContext): Promise<LiveChannel[]>
       timeout: 20000,
       maxRedirects: 5,
     });
-    const source = (typeof response.data === "string" ? response.data : String(response.data ?? "")).replace(/^\uFEFF/, "");
+    const source = decodeResponseText(response.data).replace(/^\uFEFF/, "");
     if (source.trimStart().startsWith("#EXTM3U")) backups = parsePlaylistDocument(source).channels;
   } catch {
     // The primary playlist remains usable when the optional backup is offline.
