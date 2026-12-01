@@ -142,6 +142,7 @@ const providerContext = {
   assert.equal(all[0].title, "Free News");
   assert.equal(all[0].tag, "News");
   assert.equal(all[0].image, cardImage("https://api.example.com/news.png"), "the current channel API logo should override stale M3U artwork");
+  assert.match(all[0].image, /&output=png$/, "Desktop artwork must be rasterized as PNG for SVG and mixed-format source logos");
   assert.equal(all[0].aspectRatio, 4 / 3, "LiveTV cards should use the official 4:3 artwork ratio");
   assert.equal(all[1].image, cardImage("https://api.example.com/public.png"), "channels without a matching tvg-id should resolve logos by unique channel name");
   assert.equal(all[2].image, cardImage("https://api.example.com/protected.png"), "DRM channels should receive artwork independently of playback");
