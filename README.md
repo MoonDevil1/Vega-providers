@@ -1,46 +1,51 @@
-# Vega Providers: MultiMovies
+# Vega Providers
 
-Community provider extension for Vega App. The active manifest exposes **MultiMovies** only.
+Community providers for [Vega](https://github.com/vega-org/vega-app). This repository currently publishes **MultiMovies** and **LiveTGTV**. It does not modify Vega App, Vega Desktop, or their players.
 
-## MultiMovies
+## Providers
 
-- Browse featured titles, movies, series, Top IMDb movies and Top IMDb series.
-- Browse supported genres and network categories.
-- Search the MultiMovies catalog.
-- Read title metadata and season/episode links in the structure required by Vega Mobile and Vega Desktop.
-- Pass supported media tracks into Vega's existing player integration; this provider does not replace the player.
+### MultiMovies
+
+- Browse the supported movie and series catalog shelves, genres, networks, and latest episodes.
+- Search titles and retrieve metadata, seasons, and episodes.
+- Resolve supported source servers into playable media streams and preserve available quality, subtitle, and playback metadata.
+- Uses the current MultiMovies domain discovered from its landing page.
+
+### LiveTGTV
+
+- Loads the public LiveTGTV M3U playlist and uses a secondary playlist only for eligible fallback streams.
+- Uses the LiveTGTV channel catalogue to resolve current channel names and logos.
+- Supports channel search, group categories, metadata, playlist request headers, and supported DRM metadata supplied by the service.
+- Decodes binary HTTP response bodies for compatibility with Vega's provider sandbox.
+- Does not bypass authentication or DRM; protected streams are returned only when the service supplies supported playback details.
 
 ## Install in Vega
 
-1. Open Vega's provider/extension settings.
-2. Add repository URL: `https://github.com/MoonDevil1/Vega-providers`.
-3. Refresh the provider list after the build workflow finishes.
-4. Select **MultiMovies**.
+1. Open Vega's provider or extension settings.
+2. Add this repository as a provider source: `https://github.com/MoonDevil1/Vega-providers`.
+3. Refresh the provider list after the GitHub build workflow has completed.
+4. Select **MultiMovies** or **LiveTGTV**.
 
 ## Development
 
-The active provider source is in `providers/multi/`; shared utilities and extractors are in `providers/`. Build output is generated in `dist/` by `npm run build`.
+Provider source code is in `providers/`; generated Vega bundles are in `dist/`. Do not edit generated bundles manually. The GitHub Actions build regenerates them from TypeScript source.
 
 ```sh
 npm ci
 npm run build
 npm test
-node tests/test-multi.js
-node tests/test-multi-stream.js
-node tests/test-multi-catalog.js
 ```
 
-## Domain discovery
+For the live, network-dependent provider smoke test:
 
-The provider starts at `https://multimovies.wtf/` and follows the landing page's **Visit MultiMovies** link to discover the current catalog domain. A fallback domain is used only when discovery is unavailable.
+```sh
+npm run test:integration
+```
 
-## Vega Desktop compatibility
+The deterministic regression suite covers LiveTGTV playlist parsing, logos, metadata, DRM and binary-response handling, plus MultiMovies catalog, episode and stream extraction.
 
-For a series, metadata must expose a `linkList` containing seasons with `episodesLink` or `directLinks`. When a season requires a separate request, `getEpisodes` resolves that season's episode list. The provider keeps the movie and series types distinct so Desktop can render episodes rather than treating a show as a movie.
+## Compatibility and limitations
 
-## Notes
-
-- The source website may change its HTML, domains, metadata and player markup.
-- The provider does not modify Vega App or replace Vega's player.
-- Subtitle tracks can be passed through only when a supported source exposes a usable subtitle URL and label/language.
-- The provider does not bypass DRM, authentication, or access controls.
+- Vega's provider SDK and platform networking implementation define the runtime contract; provider code must not assume browser or Node-only globals are available.
+- Source websites and public playlists can change without notice. CI fixtures protect known behaviour but do not guarantee every live stream remains available.
+- The provider passes supported media and DRM metadata to Vega's existing player; it does not replace the player.
