@@ -12,4 +12,4 @@ export async function genres({ providerContext }: { providerContext: ProviderCon
     .map((group) => ({ title: group, filter: "group:" + group }));
 }
 
-export { parsePlaylistDocument } from "./playlist";
+export { parsePlaylistDocument, decodeResponseText, parseResponseJson } from "./playlist";
