@@ -769,7 +769,7 @@ export async function getStream({
 
   let preferredServer = "gdmirror";
   try {
-    preferredServer = String(await providerContext.kvStore.get("multi_preferredServer") || "gdmirror");
+    preferredServer = String(await providerContext.kvStore?.get("multi_preferredServer") || "gdmirror");
     // Upgrade the old default so existing installations also prefer GD Mirror.
     if (preferredServer === "auto") preferredServer = "gdmirror";
   } catch (error) {

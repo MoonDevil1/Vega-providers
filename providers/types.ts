@@ -252,5 +252,5 @@ export type ProviderContext = {
     url: string,
     options?: OpenWebViewOptions,
   ) => Promise<OpenWebViewResult>;
-  kvStore: ProviderKvStore;
+  kvStore?: ProviderKvStore;
 };

@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
 const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
-const { genres, parsePlaylistDocument } = require("../dist/livetgtv/catalog");
+const { genres, parsePlaylistDocument, decodeResponseText, parseResponseJson } = require("../dist/livetgtv/catalog");
 
 const cardImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=400&h=300&fit=contain&bg=grey&cbg=grey";
 const backdropImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=1280&h=720&fit=contain&bg=grey&cbg=grey";
@@ -112,6 +112,11 @@ const providerContext = {
       },
     },
   };
+  const unicodeText = "LiveTGTV हिंदी – channels";
+  assert.equal(decodeResponseText(new TextEncoder().encode(unicodeText).buffer), unicodeText, "ArrayBuffer decoding must preserve UTF-8 channel names");
+  const parsedJson = { channels: [{ id: "1", name: "News" }] };
+  assert.deepEqual(parseResponseJson(new TextEncoder().encode(JSON.stringify(parsedJson)).buffer), parsedJson);
+  assert.deepEqual(parseResponseJson([{ id: "1" }]), [{ id: "1" }], "already-parsed JSON arrays must not be treated as byte buffers");
   const binaryPosts = await getPosts({ filter: "all", page: 1, providerContext: binaryProviderContext });
   assert.equal(binaryPosts.length, 8, "binary playlist and JSON responses must still produce channel cards");
   assert.equal(binaryPosts[0].title, "Free News");
@@ -143,6 +148,8 @@ const providerContext = {
   assert.equal(all[3].image, cardImage("https://api.example.com/multi.png"), "liveid channel IDs should match API channel IDs");
   assert.equal(all[4].image, cardImage("https://api.example.com/cookie.png"), "authorization channels should still receive API artwork");
   assert.equal(calls.filter((url) => url === "https://livetgtv.lovable.app/api/public/channels").length, 1, "the API logo catalogue should be cached between provider calls");
+  assert.equal(calls.filter((url) => url === "https://livetgtv.lovable.app/api/public/playlist.m3u").length, 1, "the primary playlist should be cached across Home, category, search, and metadata requests");
+  assert.equal(calls.filter((url) => url === "https://hjh-545.pages.dev/").length, 1, "the backup playlist should be cached with the primary channel list");
   assert.equal(all[2].title, "Protected Channel");
   assert.equal(all[2].cornerTag, "DRM");
   assert.equal(all[4].title, "Cookie Channel");
@@ -185,6 +192,9 @@ const providerContext = {
   });
   assert.ok(calls.includes("https://livetgtv.lovable.app/api/public/channels/drm-1"));
 
+  const binaryProtectedStreams = await getStream({ link: all[2].link, type: "movie", providerContext: binaryProviderContext });
+  assert.equal(binaryProtectedStreams.length, 1, "ArrayBuffer channel-detail JSON must preserve protected streams");
+  assert.deepEqual(binaryProtectedStreams[0].drm, protectedStreams[0].drm);
   const multiKeyStreams = await getStream({ link: all[3].link, type: "movie", providerContext });
   assert.equal(multiKeyStreams.length, 1, "multi-key ClearKey channels should be returned");
   assert.deepEqual(multiKeyStreams[0].drm.clearKeys, {
@@ -199,6 +209,8 @@ const providerContext = {
   assert.equal(meta.title, "Free News");
   assert.equal(meta.image, backdropImage("https://api.example.com/news.png"), "channel details should use the current API artwork");
   assert.equal(meta.linkList[0].directLinks[0].link, all[0].link);
+  const binaryMeta = await getMeta({ link: all[0].link, providerContext: binaryProviderContext });
+  assert.equal(binaryMeta.image, backdropImage("https://api.example.com/news.png"), "binary API catalogue responses must preserve metadata artwork");
 
   const streams = await getStream({ link: all[0].link, type: "movie", providerContext });
   assert.equal(streams.length, 2, "a matching backup playlist stream should be exposed after the primary");
