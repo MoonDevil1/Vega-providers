@@ -11,6 +11,8 @@ on:
       - "tests/test-multi.js"
       - "tests/test-multi-stream.js"
       - "tests/test-multi-catalog.js"
+      - "tests/test-livetgtv.js"
+      - "tests/test-providers.js"
       - ".github/workflows/build.yml"
   push:
     branches:
@@ -24,11 +26,17 @@ on:
       - "tests/test-multi.js"
       - "tests/test-multi-stream.js"
       - "tests/test-multi-catalog.js"
+      - "tests/test-livetgtv.js"
+      - "tests/test-providers.js"
       - ".github/workflows/build.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: vega-providers-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
