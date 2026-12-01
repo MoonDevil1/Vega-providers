@@ -35,14 +35,14 @@ export function decodeResponseText(data: unknown): string {
   else if (ArrayBuffer.isView(data)) bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   else if (Array.isArray(data)) bytes = Uint8Array.from(data as number[]);
   else return String(data ?? "");
+  if (typeof TextDecoder !== "undefined") return new TextDecoder("utf-8").decode(bytes);
   const chunks: string[] = [];
   for (let i = 0; i < bytes.length; i += 8192) chunks.push(String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 8192))));
   return decodeURIComponent(escape(chunks.join("")));
 }
 
 export function parseResponseJson(data: unknown): any {
-  if (data && typeof data === "object" && !ArrayBuffer.isView(data) &&
-      !(data instanceof ArrayBuffer) && !Array.isArray(data)) return data;
+  if (data && typeof data === "object" && !ArrayBuffer.isView(data) && !(data instanceof ArrayBuffer)) return data;
   return JSON.parse(decodeResponseText(data));
 }
 
@@ -73,7 +73,7 @@ async function loadChannelLogoIndex(ctx: ProviderContext): Promise<ChannelLogoIn
         maxRedirects: 5,
       });
       const payload = parseResponseJson(response.data);
-      const records = Array.isArray(payload?.channels) ? payload.channels : [];
+      const records = Array.isArray(payload) ? payload : Array.isArray(payload?.channels) ? payload.channels : [];
       const index = emptyChannelLogoIndex();
       for (const record of records) {
         const logo = typeof record?.logo === "string" ? record.logo.trim() : "";
