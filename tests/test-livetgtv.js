@@ -185,6 +185,9 @@ const providerContext = {
   });
   assert.ok(calls.includes("https://livetgtv.lovable.app/api/public/channels/drm-1"));
 
+  const binaryProtectedStreams = await getStream({ link: all[2].link, type: "movie", providerContext: binaryProviderContext });
+  assert.equal(binaryProtectedStreams.length, 1, "ArrayBuffer channel-detail JSON must preserve protected streams");
+  assert.deepEqual(binaryProtectedStreams[0].drm, protectedStreams[0].drm);
   const multiKeyStreams = await getStream({ link: all[3].link, type: "movie", providerContext });
   assert.equal(multiKeyStreams.length, 1, "multi-key ClearKey channels should be returned");
   assert.deepEqual(multiKeyStreams[0].drm.clearKeys, {
@@ -199,6 +202,8 @@ const providerContext = {
   assert.equal(meta.title, "Free News");
   assert.equal(meta.image, backdropImage("https://api.example.com/news.png"), "channel details should use the current API artwork");
   assert.equal(meta.linkList[0].directLinks[0].link, all[0].link);
+  const binaryMeta = await getMeta({ link: all[0].link, providerContext: binaryProviderContext });
+  assert.equal(binaryMeta.image, backdropImage("https://api.example.com/news.png"), "binary API catalogue responses must preserve metadata artwork");
 
   const streams = await getStream({ link: all[0].link, type: "movie", providerContext });
   assert.equal(streams.length, 2, "a matching backup playlist stream should be exposed after the primary");
