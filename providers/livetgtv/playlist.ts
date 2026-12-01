@@ -319,7 +319,6 @@ export async function loadChannels(ctx: ProviderContext): Promise<LiveChannel[]>
           : { fallback: { url: backup.url, type: backup.type, headers: backup.headers } }),
       };
     });
-  }
   })().then((channels) => {
     channelListCache = { expiresAt: Date.now() + 60 * 1000, value: channels };
     return channels;
