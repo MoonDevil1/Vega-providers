@@ -176,6 +176,10 @@ const providerContext = {
   assert.equal(search[0].tag, "Entertainment", "single-quoted M3U attributes should be parsed");
   assert.equal(search[0].aspectRatio, 4 / 3);
 
+  const binaryProtectedStreams = await getStream({ link: all[2].link, type: "movie", providerContext: binaryProviderContext });
+  assert.equal(binaryProtectedStreams.length, 1, "binary channel-detail JSON must preserve protected streams");
+  assert.deepEqual(binaryProtectedStreams[0].drm, { type: "clearkey", clearKeys: { eb19113c11ce5cfb80c89696765a0187: "b2797ce5e403ee22d8e36c6d5f2b6630" } });
+
   const protectedStreams = await getStream({ link: all[2].link, type: "movie", providerContext });
   assert.equal(protectedStreams.length, 1, "ClearKey streams should now be returned to Vega");
   assert.equal(protectedStreams[0].link, "https://cdn.example.com/protected/index.mpd?token=fresh");
