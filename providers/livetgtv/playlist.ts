@@ -48,6 +48,8 @@ export function parseResponseJson(data: unknown): any {
 
 let channelLogoIndexCache: { expiresAt: number; value: ChannelLogoIndex } | undefined;
 let channelLogoIndexRequest: Promise<ChannelLogoIndex> | undefined;
+let channelListCache: { expiresAt: number; value: LiveChannel[] } | undefined;
+let channelListRequest: Promise<LiveChannel[]> | undefined;
 
 const emptyChannelLogoIndex = (): ChannelLogoIndex => ({
   byId: new Map<string, string>(),
@@ -279,40 +281,53 @@ function matchFallback(primary: LiveChannel, backups: LiveChannel[]): LiveChanne
 }
 
 export async function loadChannels(ctx: ProviderContext): Promise<LiveChannel[]> {
-  const primary = await loadPlaylist(ctx);
-  let backups: LiveChannel[] = [];
-  try {
-    const response = await ctx.axios.get(FALLBACK_PLAYLIST_URL, {
-      responseType: "arraybuffer",
-      headers: {
-        Accept: "audio/x-mpegurl, application/x-mpegURL, text/plain, */*",
-        "Cache-Control": "no-cache",
-        "User-Agent": "Vega-LiveTGTV/1.0",
-      },
-      timeout: 20000,
-      maxRedirects: 5,
+  if (channelListCache && channelListCache.expiresAt > Date.now()) return channelListCache.value;
+  if (channelListRequest) return channelListRequest;
+
+  const request = (async () => {
+    const primary = await loadPlaylist(ctx);
+    let backups: LiveChannel[] = [];
+    try {
+      const response = await ctx.axios.get(FALLBACK_PLAYLIST_URL, {
+        responseType: "arraybuffer",
+        headers: {
+          Accept: "audio/x-mpegurl, application/x-mpegURL, text/plain, */*",
+          "Cache-Control": "no-cache",
+          "User-Agent": "Vega-LiveTGTV/1.0",
+        },
+        timeout: 20000,
+        maxRedirects: 5,
+      });
+      const source = decodeResponseText(response.data).replace(/^\uFEFF/, "");
+      if (source.trimStart().startsWith("#EXTM3U")) backups = parsePlaylistDocument(source).channels;
+    } catch {
+      // The primary playlist remains usable when the optional backup is offline.
+    }
+  
+    // LiveTGTV's channel API is authoritative for logos. M3U tvg-logo values
+    // may be absent or stale; playback URLs still come exclusively from M3U.
+    const logoIndex = await loadChannelLogoIndex(ctx);
+  
+    return primary.channels.map((channel) => {
+      const backup = matchFallback(channel, backups);
+      const apiLogo = apiLogoForChannel(channel, logoIndex);
+      return {
+        ...channel,
+        logo: apiLogo || channel.logo || backup?.logo || "",
+        ...(!backup || backup.requiresDrm || backup.requiresAuthorization
+          ? {}
+          : { fallback: { url: backup.url, type: backup.type, headers: backup.headers } }),
+      };
     });
-    const source = decodeResponseText(response.data).replace(/^\uFEFF/, "");
-    if (source.trimStart().startsWith("#EXTM3U")) backups = parsePlaylistDocument(source).channels;
-  } catch {
-    // The primary playlist remains usable when the optional backup is offline.
   }
-
-  // LiveTGTV's channel API is authoritative for logos. M3U tvg-logo values
-  // may be absent or stale; playback URLs still come exclusively from M3U.
-  const logoIndex = await loadChannelLogoIndex(ctx);
-
-  return primary.channels.map((channel) => {
-    const backup = matchFallback(channel, backups);
-    const apiLogo = apiLogoForChannel(channel, logoIndex);
-    return {
-      ...channel,
-      logo: apiLogo || channel.logo || backup?.logo || "",
-      ...(!backup || backup.requiresDrm || backup.requiresAuthorization
-        ? {}
-        : { fallback: { url: backup.url, type: backup.type, headers: backup.headers } }),
-    };
+  })().then((channels) => {
+    channelListCache = { expiresAt: Date.now() + 60 * 1000, value: channels };
+    return channels;
+  }).finally(() => {
+    channelListRequest = undefined;
   });
+  channelListRequest = request;
+  return request;
 }
 
 export function channelLink(id: string): string {
