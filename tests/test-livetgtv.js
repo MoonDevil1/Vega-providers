@@ -125,6 +125,8 @@ const providerContext = {
   assert.equal(all[0].aspectRatio, 4 / 3, "LiveTV cards should use the official 4:3 artwork ratio");
   assert.equal(all[1].image, cardImage("https://api.example.com/public.png"), "channels without a matching tvg-id should resolve logos by unique channel name");
   assert.equal(all[2].image, cardImage("https://api.example.com/protected.png"), "DRM channels should receive artwork independently of playback");
+  assert.equal(all[3].image, cardImage("https://api.example.com/multi.png"), "liveid channel IDs should match API channel IDs");
+  assert.equal(all[4].image, cardImage("https://api.example.com/cookie.png"), "authorization channels should still receive API artwork");
   assert.equal(calls.filter((url) => url === "https://livetgtv.lovable.app/api/public/channels").length, 1, "the API logo catalogue should be cached between provider calls");
   assert.equal(all[2].title, "Protected Channel");
   assert.equal(all[2].cornerTag, "DRM");
