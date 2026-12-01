@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
 const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
-const { genres, parsePlaylistDocument } = require("../dist/livetgtv/catalog");
+const { genres, parsePlaylistDocument, decodeResponseText, parseResponseJson } = require("../dist/livetgtv/catalog");
 
 const cardImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=400&h=300&fit=contain&bg=grey&cbg=grey";
 const backdropImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=1280&h=720&fit=contain&bg=grey&cbg=grey";
@@ -101,6 +101,24 @@ const providerContext = {
 };
 
 (async () => {
+  const binaryProviderContext = {
+    ...providerContext,
+    axios: {
+      get: async (url, config = {}) => {
+        const response = await providerContext.axios.get(url);
+        if (config.responseType !== "arraybuffer") return response;
+        const body = typeof response.data === "string" ? response.data : JSON.stringify(response.data);
+        return { ...response, data: new TextEncoder().encode(body).buffer };
+      },
+    },
+  };
+  const binaryPosts = await getPosts({ filter: "all", page: 1, providerContext: binaryProviderContext });
+  assert.equal(binaryPosts.length, 8, "binary playlist and JSON responses must still produce channel cards");
+  assert.equal(binaryPosts[0].title, "Free News");
+  assert.equal(binaryPosts[0].image, cardImage("https://api.example.com/news.png"));
+  const bytes = new TextEncoder().encode(fixture).buffer;
+  assert.equal(decodeResponseText(bytes), fixture, "ArrayBuffer playlist bodies must decode as UTF-8");
+  assert.deepEqual(parseResponseJson(new TextEncoder().encode(JSON.stringify(logoApiFixture)).buffer), logoApiFixture);
   const parsed = parsePlaylistDocument(fixture);
   assert.equal(parsed.epgUrl, "https://livetgtv.lovable.app/api/public/tv-eps.xml");
 
