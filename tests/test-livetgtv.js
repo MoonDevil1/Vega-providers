@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
 const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
-const { genres, parsePlaylistDocument } = require("../dist/livetgtv/catalog");
+const { genres, parsePlaylistDocument, decodeResponseText, parseResponseJson } = require("../dist/livetgtv/catalog");
 
 const cardImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=400&h=300&fit=contain&bg=grey&cbg=grey";
 const backdropImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=1280&h=720&fit=contain&bg=grey&cbg=grey";
@@ -112,6 +112,11 @@ const providerContext = {
       },
     },
   };
+  const unicodeText = "LiveTGTV हिंदी – channels";
+  assert.equal(decodeResponseText(new TextEncoder().encode(unicodeText).buffer), unicodeText, "ArrayBuffer decoding must preserve UTF-8 channel names");
+  const parsedJson = { channels: [{ id: "1", name: "News" }] };
+  assert.deepEqual(parseResponseJson(new TextEncoder().encode(JSON.stringify(parsedJson)).buffer), parsedJson);
+  assert.deepEqual(parseResponseJson([{ id: "1" }]), [{ id: "1" }], "already-parsed JSON arrays must not be treated as byte buffers");
   const binaryPosts = await getPosts({ filter: "all", page: 1, providerContext: binaryProviderContext });
   assert.equal(binaryPosts.length, 8, "binary playlist and JSON responses must still produce channel cards");
   assert.equal(binaryPosts[0].title, "Free News");
