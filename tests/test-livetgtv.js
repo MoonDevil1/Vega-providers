@@ -44,6 +44,17 @@ const backupFixture = [
   "https://backup.example.com/protected/index.mpd",
 ].join("\n");
 
+const logoApiFixture = {
+  count: 5,
+  channels: [
+    { id: "free-1", name: "Free News", logo: "https://api.example.com/news.png" },
+    { id: "public-tv-api-id", name: "Public TV", logo: "https://api.example.com/public.png" },
+    { id: "drm-1", name: "Protected Channel", logo: "https://api.example.com/protected.png" },
+    { id: "drm-multi", name: "Multi-key Channel", logo: "https://api.example.com/multi.png" },
+    { id: "cookie-1", name: "Cookie Channel", logo: "https://api.example.com/cookie.png" },
+  ],
+};
+
 const calls = [];
 const providerContext = {
   axios: {
@@ -53,6 +64,9 @@ const providerContext = {
         return { data: fixture };
       }
       if (url === "https://hjh-545.pages.dev/") return { data: backupFixture };
+      if (url === "https://livetgtv.lovable.app/api/public/channels") {
+        return { data: logoApiFixture };
+      }
       if (url === "https://livetgtv.lovable.app/api/public/channels/drm-multi") {
         return {
           data: {
@@ -107,8 +121,11 @@ const providerContext = {
   assert.equal(all.length, 8, "all supported playlist channels should be listed");
   assert.equal(all[0].title, "Free News");
   assert.equal(all[0].tag, "News");
-  assert.equal(all[0].image, cardImage("https://example.com/news.png"), "home cards should use a contained image with a neutral background");
+  assert.equal(all[0].image, cardImage("https://api.example.com/news.png"), "the current channel API logo should override stale M3U artwork");
   assert.equal(all[0].aspectRatio, 4 / 3, "LiveTV cards should use the official 4:3 artwork ratio");
+  assert.equal(all[1].image, cardImage("https://api.example.com/public.png"), "channels without a matching tvg-id should resolve logos by unique channel name");
+  assert.equal(all[2].image, cardImage("https://api.example.com/protected.png"), "DRM channels should receive artwork independently of playback");
+  assert.equal(calls.filter((url) => url === "https://livetgtv.lovable.app/api/public/channels").length, 1, "the API logo catalogue should be cached between provider calls");
   assert.equal(all[2].title, "Protected Channel");
   assert.equal(all[2].cornerTag, "DRM");
   assert.equal(all[4].title, "Cookie Channel");
@@ -163,7 +180,7 @@ const providerContext = {
 
   const meta = await getMeta({ link: all[0].link, providerContext });
   assert.equal(meta.title, "Free News");
-  assert.equal(meta.image, backdropImage("https://example.com/news.png"), "channel details should use landscape artwork with a neutral background");
+  assert.equal(meta.image, backdropImage("https://api.example.com/news.png"), "channel details should use the current API artwork");
   assert.equal(meta.linkList[0].directLinks[0].link, all[0].link);
 
   const streams = await getStream({ link: all[0].link, type: "movie", providerContext });
