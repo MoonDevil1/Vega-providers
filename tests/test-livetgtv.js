@@ -148,6 +148,8 @@ const providerContext = {
   assert.equal(all[3].image, cardImage("https://api.example.com/multi.png"), "liveid channel IDs should match API channel IDs");
   assert.equal(all[4].image, cardImage("https://api.example.com/cookie.png"), "authorization channels should still receive API artwork");
   assert.equal(calls.filter((url) => url === "https://livetgtv.lovable.app/api/public/channels").length, 1, "the API logo catalogue should be cached between provider calls");
+  assert.equal(calls.filter((url) => url === "https://livetgtv.lovable.app/api/public/playlist.m3u").length, 1, "the primary playlist should be cached across Home, category, search, and metadata requests");
+  assert.equal(calls.filter((url) => url === "https://hjh-545.pages.dev/").length, 1, "the backup playlist should be cached with the primary channel list");
   assert.equal(all[2].title, "Protected Channel");
   assert.equal(all[2].cornerTag, "DRM");
   assert.equal(all[4].title, "Cookie Channel");
