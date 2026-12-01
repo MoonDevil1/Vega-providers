@@ -23,6 +23,70 @@ export interface LivePlaylist {
   epgUrl: string;
 }
 
+type ChannelLogoIndex = {
+  byId: Map<string, string>;
+  byName: Map<string, string>;
+};
+
+let channelLogoIndexCache: { expiresAt: number; value: ChannelLogoIndex } | undefined;
+let channelLogoIndexRequest: Promise<ChannelLogoIndex> | undefined;
+
+const emptyChannelLogoIndex = (): ChannelLogoIndex => ({
+  byId: new Map<string, string>(),
+  byName: new Map<string, string>(),
+});
+
+async function loadChannelLogoIndex(ctx: ProviderContext): Promise<ChannelLogoIndex> {
+  if (channelLogoIndexCache && channelLogoIndexCache.expiresAt > Date.now()) {
+    return channelLogoIndexCache.value;
+  }
+  if (channelLogoIndexRequest) return channelLogoIndexRequest;
+
+  channelLogoIndexRequest = (async () => {
+    try {
+      const response = await ctx.axios.get("https://livetgtv.lovable.app/api/public/channels", {
+        headers: {
+          Accept: "application/json",
+          "Cache-Control": "no-cache",
+          "User-Agent": "Vega-LiveTGTV/1.0",
+        },
+        timeout: 15000,
+        maxRedirects: 5,
+      });
+      const records = Array.isArray(response.data?.channels) ? response.data.channels : [];
+      const index = emptyChannelLogoIndex();
+      for (const record of records) {
+        const logo = typeof record?.logo === "string" ? record.logo.trim() : "";
+        if (!logo) continue;
+        const id = String(record?.id || "").trim().toLowerCase();
+        if (id) index.byId.set(id, logo);
+        const name = normalizeChannelName(String(record?.name || ""));
+        if (!name) continue;
+        if (index.byName.has(name)) index.byName.set(name, "");
+        else index.byName.set(name, logo);
+      }
+      channelLogoIndexCache = { expiresAt: Date.now() + 5 * 60 * 1000, value: index };
+      return index;
+    } catch {
+      const empty = emptyChannelLogoIndex();
+      channelLogoIndexCache = { expiresAt: Date.now() + 30 * 1000, value: empty };
+      return empty;
+    } finally {
+      channelLogoIndexRequest = undefined;
+    }
+  })();
+  return channelLogoIndexRequest;
+}
+
+function apiLogoForChannel(channel: LiveChannel, index: ChannelLogoIndex): string {
+  const id = channel.id.replace(/^(?:liveid|tvg):/i, "").toLowerCase();
+  const tvgId = String(channel.tvgId || "").trim().toLowerCase();
+  return (tvgId && index.byId.get(tvgId)) ||
+    (id && index.byId.get(id)) ||
+    index.byName.get(normalizeChannelName(channel.name)) ||
+    "";
+}
+
 function attribute(line: string, key: string): string {
   const match = line.match(new RegExp("(?:^|\\s)" + key + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s,]+))", "i"));
   return match ? String(match[1] ?? match[2] ?? match[3] ?? "").trim() : "";
@@ -211,17 +275,19 @@ export async function loadChannels(ctx: ProviderContext): Promise<LiveChannel[]>
     // The primary playlist remains usable when the optional backup is offline.
   }
 
+  // LiveTGTV's channel API is authoritative for logos. M3U tvg-logo values
+  // may be absent or stale; playback URLs still come exclusively from M3U.
+  const logoIndex = await loadChannelLogoIndex(ctx);
+
   return primary.channels.map((channel) => {
     const backup = matchFallback(channel, backups);
-    if (!backup) return channel;
+    const apiLogo = apiLogoForChannel(channel, logoIndex);
     return {
       ...channel,
-      // Artwork is independent of playback eligibility: keep the backup logo
-      // even when its stream needs DRM or authorization and cannot be a fallback.
-      logo: channel.logo || backup.logo,
-      ...(!backup.requiresDrm && !backup.requiresAuthorization
-        ? { fallback: { url: backup.url, type: backup.type, headers: backup.headers } }
-        : {}),
+      logo: apiLogo || channel.logo || backup?.logo || "",
+      ...(!backup || backup.requiresDrm || backup.requiresAuthorization
+        ? {}
+        : { fallback: { url: backup.url, type: backup.type, headers: backup.headers } }),
     };
   });
 }
