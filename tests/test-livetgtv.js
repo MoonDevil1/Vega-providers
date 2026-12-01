@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
 const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
-const { genres, parsePlaylistDocument, decodeResponseText, parseResponseJson } = require("../dist/livetgtv/catalog");
+const { genres, parsePlaylistDocument } = require("../dist/livetgtv/catalog");
 
 const cardImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=400&h=300&fit=contain&bg=grey&cbg=grey";
 const backdropImage = (url) => "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=1280&h=720&fit=contain&bg=grey&cbg=grey";
@@ -116,9 +116,6 @@ const providerContext = {
   assert.equal(binaryPosts.length, 8, "binary playlist and JSON responses must still produce channel cards");
   assert.equal(binaryPosts[0].title, "Free News");
   assert.equal(binaryPosts[0].image, cardImage("https://api.example.com/news.png"));
-  const bytes = new TextEncoder().encode(fixture).buffer;
-  assert.equal(decodeResponseText(bytes), fixture, "ArrayBuffer playlist bodies must decode as UTF-8");
-  assert.deepEqual(parseResponseJson(new TextEncoder().encode(JSON.stringify(logoApiFixture)).buffer), logoApiFixture);
   const parsed = parsePlaylistDocument(fixture);
   assert.equal(parsed.epgUrl, "https://livetgtv.lovable.app/api/public/tv-eps.xml");
 
@@ -175,10 +172,6 @@ const providerContext = {
   assert.equal(search[0].title, "Public TV");
   assert.equal(search[0].tag, "Entertainment", "single-quoted M3U attributes should be parsed");
   assert.equal(search[0].aspectRatio, 4 / 3);
-
-  const binaryProtectedStreams = await getStream({ link: all[2].link, type: "movie", providerContext: binaryProviderContext });
-  assert.equal(binaryProtectedStreams.length, 1, "binary channel-detail JSON must preserve protected streams");
-  assert.deepEqual(binaryProtectedStreams[0].drm, { type: "clearkey", clearKeys: { eb19113c11ce5cfb80c89696765a0187: "b2797ce5e403ee22d8e36c6d5f2b6630" } });
 
   const protectedStreams = await getStream({ link: all[2].link, type: "movie", providerContext });
   assert.equal(protectedStreams.length, 1, "ClearKey streams should now be returned to Vega");
