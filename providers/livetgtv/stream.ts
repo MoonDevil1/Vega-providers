@@ -21,6 +21,12 @@ type ChannelDetails = {
   headers?: Record<string, string>;
 };
 
+type ApiSource = string | {
+  url?: string;
+  headers?: Record<string, string>;
+  drm?: ChannelDetails["drm"];
+};
+
 function apiChannelId(id: string): string {
   return id.replace(/^(?:liveid|tvg):/, "");
 }
@@ -76,10 +82,18 @@ function parseDetails(data: unknown): ChannelDetails | null {
   }
 }
 
+function validHeaders(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(
+    ([key, item]) => key && typeof item === "string" && !/[\r\n]/.test(key + item),
+  ));
+}
+
 export async function getStream({
   link,
   signal,
   providerContext,
+  isDownload,
 }: {
   link: string;
   type: string;
@@ -90,8 +104,6 @@ export async function getStream({
   const id = channelId(link);
   if (!id) return [];
 
-  // The playlist provides the channel list; the detail API supplies fresh signed
-  // media URLs and the ClearKey/license data needed by Vega's native player.
   const channel = (await loadChannels(providerContext)).find((item) => item.id === id);
   if (!channel) return [];
 
@@ -119,36 +131,42 @@ export async function getStream({
       );
       details = parseDetails(response.data);
     } catch {
-      // Keep the existing non-DRM playlist fallback when the detail endpoint is unavailable.
+      // Keep the playlist stream as a fallback when the channel detail API is unavailable.
     }
   }
 
-  const drm = normalizeDrm(details?.drm);
-  if (channel.requiresDrm && !drm) return [];
-
-  const apiSources = Array.isArray(details?.sources)
-    ? details!.sources.filter((source): source is string =>
-        typeof source === "string" && /^https?:\/\//i.test(source.trim())
-      ).map((source) => source.trim())
+  const apiSources: ApiSource[] = Array.isArray(details?.sources)
+    ? details!.sources.filter((source): source is ApiSource =>
+        typeof source === "string"
+          ? /^https?:\/\//i.test(source.trim())
+          : !!source && typeof source === "object" &&
+            typeof source.url === "string" && /^https?:\/\//i.test(source.url.trim()),
+      )
     : [];
-  const sources = apiSources.length ? apiSources : (!channel.requiresDrm ? [channel.url] : []);
-  if (!sources.length && !channel.fallback) return [];
+  const entries = apiSources.length
+    ? apiSources.map((source) => typeof source === "string"
+        ? { url: source.trim(), headers: {}, drm: details?.drm }
+        : { url: String(source.url).trim(), headers: validHeaders(source.headers), drm: source.drm ?? details?.drm })
+    : (!channel.requiresDrm ? [{ url: channel.url, headers: {}, drm: undefined }] : []);
 
-  const headers = {
-    ...channel.headers,
-    ...(details?.headers && typeof details.headers === "object" ? details.headers : {}),
-  };
+  const streams: Stream[] = [];
+  for (const [index, source] of entries.entries()) {
+    const drm = normalizeDrm(source.drm);
+    if (isDownload && drm) continue;
+    if (channel.requiresDrm && !drm) continue;
+    const headers = { ...channel.headers, ...validHeaders(details?.headers), ...source.headers };
+    streams.push({
+      server: entries.length > 1 ? `LiveTGTV ${index + 1}` : "LiveTGTV (Primary)",
+      link: source.url,
+      type: streamType(source.url, channel.type),
+      quality: "Auto",
+      ...(Object.keys(headers).length ? { headers } : {}),
+      ...(drm ? { drm } : {}),
+    });
+  }
 
-  const primaryStreams = sources.map((source, index) => ({
-    server: sources.length > 1 ? `LiveTGTV ${index + 1}` : "LiveTGTV (Primary)",
-    link: source,
-    type: streamType(source, channel.type),
-    quality: "Auto" as const,
-    ...(Object.keys(headers).length ? { headers } : {}),
-    ...(drm ? { drm } : {}),
-  }));
-  if (channel.fallback) {
-    primaryStreams.push({
+  if (!isDownload && channel.fallback) {
+    streams.push({
       server: "LiveTGTV (Backup)",
       link: channel.fallback.url,
       type: streamType(channel.fallback.url, channel.fallback.type),
@@ -156,5 +174,9 @@ export async function getStream({
       ...(Object.keys(channel.fallback.headers).length ? { headers: channel.fallback.headers } : {}),
     });
   }
-  return primaryStreams;
+
+  return streams.sort((a, b) =>
+    Number(b.type === (isDownload ? "mp4" : "m3u8")) -
+    Number(a.type === (isDownload ? "mp4" : "m3u8"))
+  );
 }
