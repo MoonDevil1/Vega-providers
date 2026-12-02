@@ -587,15 +587,53 @@ export function getChannelApiId(id: string): string {
   return prefix;
 }
 
+function channelTitleFromId(id: string): string {
+  const parts = id.split(":");
+  if (parts[0] === "name") return parts.slice(1).join(":");
+  if ((parts[0] === "liveid" || parts[0] === "tvg") && parts.length > 2) {
+    return parts.slice(2).join(":");
+  }
+  return parts.length > 1 ? parts.slice(1).join(":") : id;
+}
+
+function matchChannelSources(sources: Source[], id: string): Source[] {
+  const direct = sources.filter((source) => source.channel.id === id);
+  if (direct.length) return direct;
+
+  const apiId = getChannelApiId(id);
+  const title = normalizeIdentityName(channelTitleFromId(id));
+  if (apiId) {
+    const byId = sources.filter((source) =>
+      source.channel.apiId === apiId || source.channel.tvgId === apiId
+    );
+    const exactTitle = byId.filter((source) =>
+      normalizeIdentityName(source.channel.title) === title
+    );
+    if (exactTitle.length) return exactTitle;
+
+    // Some older saved links contained only the numeric ID. Use it only
+    // when that ID names one unambiguous channel in the feed; never mix HD/SD.
+    if (byId.length && new Set(byId.map((source) =>
+      normalizeIdentityName(source.channel.title)
+    )).size === 1) return byId;
+    return [];
+  }
+
+  if (!title) return [];
+  return sources.filter((source) =>
+    normalizeIdentityName(source.channel.title) === title
+  );
+}
+
 export function channelMatchesId(channel: Channel, id: string): boolean {
   if (channel.id === id) return true;
+  const title = normalizeIdentityName(channelTitleFromId(id));
   const rawId = getChannelApiId(id);
-  if (rawId && (channel.apiId === rawId || channel.tvgId === rawId)) return true;
-  if (id.startsWith("name:")) {
-    const name = id.slice(5);
-    return normalizeIdentityName(channel.title) === normalizeIdentityName(name);
+  if (rawId) {
+    return (channel.apiId === rawId || channel.tvgId === rawId) &&
+      !!title && normalizeIdentityName(channel.title) === title;
   }
-  return false;
+  return !!title && normalizeIdentityName(channel.title) === title;
 }
 
 export async function findChannel(
@@ -605,17 +643,10 @@ export async function findChannel(
   const cached = (await channels(providerContext)).find((channel) => channelMatchesId(channel, id));
   if (cached) return cached;
 
-  const apiId = getChannelApiId(id);
-  const title = id.includes(":") ? id.slice(id.indexOf(":") + 1) : id;
-  const normalizedTitle = normalizeMatchName(title);
   for (const endpoint of playlistUrls.slice(1)) {
     try {
       const sources = await loadSources(providerContext, undefined, endpoint);
-      const match = sources.find((source) =>
-        source.channel.id === id ||
-        (!!apiId && (source.channel.apiId === apiId || source.channel.tvgId === apiId)) ||
-        (!!normalizedTitle && normalizeMatchName(source.channel.title) === normalizedTitle)
-      );
+      const match = matchChannelSources(sources, id)[0];
       if (match) return match.channel;
     } catch {
       // Keep checking the remaining playlist fallbacks.
@@ -629,29 +660,32 @@ export async function loadChannelSources(
   providerContext: ProviderContext,
   signal?: AbortSignal,
 ): Promise<Source[]> {
-  const apiId = getChannelApiId(id);
-  const titlePart = id.includes(":") ? id.slice(id.indexOf(":") + 1) : id;
-  const normalizedTitle = normalizeMatchName(titlePart);
-  const errors: string[] = [];
-
-  // Try each actual M3U in priority order. A valid playlist that omits this
-  // channel is not considered a successful playback resolution.
-  for (const endpoint of playlistUrls) {
+  // Collect every matching stream variant from each valid M3U. This keeps the
+  // alternative/backup links available when a primary stream URL is stale,
+  // while preserving feed priority for Vega's playback selection.
+  const attempts = await Promise.all(playlistUrls.map(async (endpoint) => {
     try {
-      const sources = await loadSources(providerContext, signal, endpoint);
-      const matched = sources.filter((source) =>
-        source.channel.id === id ||
-        (!!apiId && (source.channel.apiId === apiId || source.channel.tvgId === apiId)) ||
-        (!!normalizedTitle && normalizeMatchName(source.channel.title) === normalizedTitle)
-      );
-      if (matched.length) return matched;
-      errors.push(endpoint + ": channel not present");
+      return { endpoint, sources: await loadSources(providerContext, signal, endpoint) };
     } catch (error) {
-      errors.push(endpoint + ": " + (error instanceof Error ? error.message : String(error)));
-      if (signal?.aborted) throw error;
+      return { endpoint, error };
+    }
+  }));
+
+  const matched: Source[] = [];
+  const errors: string[] = [];
+  for (const attempt of attempts) {
+    if ("sources" in attempt) {
+      const entries = matchChannelSources(attempt.sources, id);
+      matched.push(...entries);
+      if (!entries.length) errors.push(attempt.endpoint + ": channel not present");
+    } else {
+      errors.push(attempt.endpoint + ": " +
+        (attempt.error instanceof Error ? attempt.error.message : String(attempt.error)));
     }
   }
 
+  if (signal?.aborted) throw new Error("LiveTGTV: playlist resolution was cancelled");
+  if (matched.length) return matched;
   throw new Error("LiveTGTV: channel is unavailable in all configured playlists. " + errors.join(" | "));
 }
 
