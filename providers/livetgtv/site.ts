@@ -105,12 +105,11 @@ export function parseChannelsApi(data: unknown): Channel[] {
     const title = typeof record.name === "string" ? record.name.trim() : "";
     if (!rawId || !title) continue;
 
-    const taggedGroups = Array.isArray(record.groups)
-      ? record.groups
-      : Array.isArray(record.tags) ? record.tags : [];
-    const rawGroups = taggedGroups.filter((group): group is string =>
-      typeof group === "string" && !!group.trim()
-    );
+    const rawGroups = Array.isArray(record.groups)
+      ? record.groups.filter((group): group is string =>
+        typeof group === "string" && !!group.trim()
+      )
+      : [];
     const primaryGroup = typeof record.category === "string" && record.category.trim()
       ? record.category.trim()
       : typeof record.group === "string" && record.group.trim()
