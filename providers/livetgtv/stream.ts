@@ -1,20 +1,13 @@
 import { Stream, ProviderContext } from "../types";
-import {
-  channelId,
-  findChannel,
-  loadChannelSources,
-  loadFallbackSources,
-  sourceDrm,
-  Source,
-} from "./playlist";
+import { channelId, loadChannelSources, playlistUrl, alternativePlaylistUrl, FALLBACK_PLAYLIST_URL, sourceDrm, Source } from "./playlist";
 
-function streamType(source: Source, drm: ReturnType<typeof sourceDrm>, isDownload: boolean): string {
+function streamType(source: Source, drm: ReturnType<typeof sourceDrm>): string {
   const hint = (source.properties["inputstream.adaptive.manifest_type"] || "").toLowerCase();
   const url = source.url.toLowerCase();
   if (hint === "mpd" || /\.mpd(?:[?/#]|$)/i.test(url)) return "mpd";
   if (hint === "hls" || /\.m3u8(?:[?/#]|$)/i.test(url)) return "m3u8";
   if (/\.(?:mp4|m4v)(?:[?/#]|$)/i.test(url)) return "mp4";
-  return drm ? "mpd" : isDownload ? "mp4" : "m3u8";
+  return drm ? "mpd" : "m3u8";
 }
 
 function sourceFingerprint(source: Source, drm: ReturnType<typeof sourceDrm>): string {
@@ -23,6 +16,13 @@ function sourceFingerprint(source: Source, drm: ReturnType<typeof sourceDrm>): s
     Object.entries(source.headers).sort(([a], [b]) => a.localeCompare(b)),
     drm || null,
   ]);
+}
+
+function sourceLabel(url?: string): string {
+  if (url === playlistUrl) return "Primary";
+  if (url === alternativePlaylistUrl) return "Alternative";
+  if (url === FALLBACK_PLAYLIST_URL) return "Backup";
+  return "Playlist";
 }
 
 export async function getStream({
@@ -38,45 +38,30 @@ export async function getStream({
   isDownload?: boolean;
 }): Promise<Stream[]> {
   const id = channelId(link);
+  // Every playback resolves directly from a fresh M3U. Do not depend on the
+  // channel JSON API or cached signed URLs/cookies.
   const sources = await loadChannelSources(id, providerContext, signal);
-  if (!sources.length) throw new Error("LiveTGTV: channel is no longer available");
+  if (!sources.length) throw new Error("LiveTGTV: channel is no longer available in configured playlists");
 
-  const channel = await findChannel(id, providerContext) || sources[0].channel;
-  const fallbackCandidates = isDownload
-    ? []
-    : await loadFallbackSources(channel, providerContext, signal);
-  const fallbackSources = fallbackCandidates.filter((source) => {
-    try {
-      if (sourceDrm(source)) return false;
-      return !Object.keys(source.headers).some((name) =>
-        /^(cookie|authorization)$/i.test(name)
-      );
-    } catch {
-      return false;
-    }
-  });
-  const allSources = sources.concat(fallbackSources);
   const streams: Stream[] = [];
   const seen = new Set<string>();
   let invalid = false;
 
-  for (const source of allSources) {
+  for (const source of sources) {
     try {
       const drm = sourceDrm(source);
       if (isDownload && drm) continue;
-      const type = streamType(source, drm, !!isDownload);
+
+      const type = streamType(source, drm);
       const fingerprint = sourceFingerprint(source, drm);
       if (seen.has(fingerprint)) continue;
       seen.add(fingerprint);
 
-      const headers = Object.keys(source.headers).length ? source.headers : undefined;
-      const isFallback = fallbackSources.includes(source);
       streams.push({
-        server: (isFallback ? "LiveTGTV Backup" : source.group || "LiveTGTV") + " • " + type.toUpperCase(),
+        server: sourceLabel(source.playlistUrl) + " • " + (source.group || "Live TV") + " • " + type.toUpperCase(),
         link: source.url,
         type,
-        quality: "Auto",
-        ...(headers ? { headers } : {}),
+        ...(Object.keys(source.headers).length ? { headers: source.headers } : {}),
         ...(drm ? { drm } : {}),
       });
     } catch {
@@ -88,8 +73,7 @@ export async function getStream({
     throw new Error("LiveTGTV: no source has a supported DRM configuration");
   }
 
-  const preferredType = isDownload ? "mp4" : "m3u8";
   return streams.sort((a, b) =>
-    Number(b.type === preferredType) - Number(a.type === preferredType)
+    Number(b.type === "m3u8") - Number(a.type === "m3u8")
   );
 }
