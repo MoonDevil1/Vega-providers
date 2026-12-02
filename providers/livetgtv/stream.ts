@@ -73,7 +73,7 @@ export async function getStream({
     throw new Error("LiveTGTV: no source has a supported DRM configuration");
   }
 
-  return streams.sort((a, b) =>
-    Number(b.type === "m3u8") - Number(a.type === "m3u8")
-  );
+  // Keep playlist order: primary first, then alternative and backup feeds.
+  // Vega can try the next entry when a preferred stream is unavailable.
+  return streams;
 }
