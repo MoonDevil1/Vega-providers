@@ -124,10 +124,14 @@ function makeContext(resolver) {
   };
 }
 
+function absolute(url) {
+  return new URL(url, website).toString();
+}
+
 function responseForPlayer(url, config) {
-  const parsed = new URL(url);
+  const parsed = new URL(url, website);
   assert.equal(parsed.origin, website);
-  assert.equal(parsed.pathname, PLAYER_FN);
+  assert.equal(parsed.pathname, new URL(PLAYER_FN).pathname);
   assert.equal(parsed.searchParams.has("payload"), true);
   assert.equal(config.headers["x-tsr-serverFn"], "true");
   assert.equal(config.headers.Referer, website + "/embed/jo-1132");
@@ -156,8 +160,9 @@ function responseForPlayer(url, config) {
   assert.equal(signedPlayerUrl(config.urls[0], undefined), config.urls[0]);
 
   const context = makeContext(async (url, requestConfig) => {
-    if (url === CHANNELS_API) return { data: catalogueFixture };
-    if (url.startsWith(PLAYER_FN)) return responseForPlayer(url, requestConfig);
+    const resolved = absolute(url);
+    if (resolved === CHANNELS_API) return { data: catalogueFixture };
+    if (resolved.startsWith(PLAYER_FN)) return responseForPlayer(url, requestConfig);
     throw new Error("Unexpected request: " + url);
   });
 
@@ -195,7 +200,7 @@ function responseForPlayer(url, config) {
     providerContext: context.context,
   });
   assert.equal(context.calls.length, beforePlayback + 1);
-  assert.ok(context.calls[beforePlayback].url.startsWith(PLAYER_FN));
+  assert.equal(new URL(context.calls[beforePlayback].url, website).pathname, new URL(PLAYER_FN).pathname);
   assert.equal(streams.length, 2, "primary and iframe backup streams must be exposed");
   assert.equal(streams[0].type, "mpd");
   assert.equal(streams[0].link, config.urls[0] + "?" + cookie);
@@ -217,11 +222,11 @@ function responseForPlayer(url, config) {
   });
   assert.equal(downloadStreams.length, 0, "ClearKey iframe streams are not exposed as downloads");
 
-  const channelCalls = context.calls.filter((entry) => entry.url === CHANNELS_API);
+  const channelCalls = context.calls.filter((entry) => absolute(entry.url) === CHANNELS_API);
   assert.equal(channelCalls.length, 1, "the site directory should be cached");
   assert.equal(context.calls.some((entry) => entry.url.includes(".m3u")), false,
     "no M3U playlist endpoint may be called for catalogue or playback");
-  assert.equal(context.calls.some((entry) => entry.url.includes("/_serverFn/")), true,
+  assert.equal(context.calls.some((entry) => absolute(entry.url).includes("/_serverFn/")), true,
     "playback must call the same server function as TG TV's iframe player");
 
   const emptyContext = makeContext(async (url) => {
