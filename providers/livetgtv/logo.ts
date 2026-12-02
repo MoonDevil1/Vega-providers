@@ -1,7 +1,8 @@
+export const siteLogoUrl = "https://wsrv.nl/?url=https%3A%2F%2Flivetgtv.lovable.app%2Ffavicon.ico&w=512&h=512&fit=contain&output=png";
+
 /**
- * Normalize LiveTGTV artwork for Vega Desktop.
- * The API can return SVG artwork; forcing PNG makes the image response
- * consistent for Electron and native image decoders.
+ * Use original channel artwork URLs whenever possible. Some desktop image
+ * decoders fail on SVG, so only SVG endpoints are normalized to PNG.
  */
 export function desktopLogoUrl(
   value: string,
@@ -13,12 +14,17 @@ export function desktopLogoUrl(
     .split(String.fromCharCode(92) + "_")
     .join("_");
 
-  if (!raw) return "";
+  if (!raw) return siteLogoUrl;
   if (raw.toLowerCase().startsWith("data:image/")) return raw;
 
   try {
     const url = new URL(raw, "https://livetgtv.lovable.app/");
-    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    if (url.protocol !== "http:" && url.protocol !== "https:") return siteLogoUrl;
+
+    const isSvg = /\.svg(?:$|[?#])/i.test(url.href) ||
+      url.pathname.includes("/api/public/ls-image/");
+    if (!isSvg) return url.href;
+
     const size = layout === "poster"
       ? "&w=300&h=450&fit=contain"
       : layout === "backdrop"
@@ -27,6 +33,6 @@ export function desktopLogoUrl(
     return "https://wsrv.nl/?url=" + encodeURIComponent(url.href) +
       size + "&bg=grey&cbg=grey&output=png";
   } catch {
-    return "";
+    return siteLogoUrl;
   }
 }
