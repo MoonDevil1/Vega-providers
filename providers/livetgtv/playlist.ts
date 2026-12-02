@@ -4,7 +4,10 @@ export const website = "https://livetgtv.lovable.app";
 export const channelsUrl = website + "/api/public/channels";
 export const channelDetailUrl = (id: string) => channelsUrl + "/" + encodeURIComponent(id);
 export const playlistUrl = website + "/api/public/playlist.m3u";
+export const alternativePlaylistUrl = "https://still-haze-50d5.lindahicks827.workers.dev/playlist.m3u";
 export const FALLBACK_PLAYLIST_URL = "https://hjh-545.pages.dev/";
+// The TG Hub root is a generic CRUD/API documentation page, not an M3U feed.
+export const playlistUrls = [playlistUrl, alternativePlaylistUrl, FALLBACK_PLAYLIST_URL];
 const channelPrefix = "livetgtv://channel/";
 
 export interface Channel {
@@ -23,6 +26,7 @@ export interface Source {
   headers: Record<string, string>;
   properties: Record<string, string>;
   drm?: StreamDrm;
+  playlistUrl?: string;
 }
 
 type ApiDrm = {
@@ -469,7 +473,9 @@ export function parsePlaylist(text: string): Source[] {
   };
 
   for (const rawLine of normalized.split(/\r?\n/)) {
-    const line = rawLine.trim();
+    // The upstream M3U escapes literal underscores as \\_. Normalize before
+    // parsing Kodi property names, EXTHTTP JSON, logos and media URLs.
+    const line = rawLine.trim().replace(/\\\\_/g, "_");
     if (!line) continue;
 
     if (/^#EXTINF:/i.test(line)) {
@@ -512,21 +518,16 @@ async function requestBuffer(
   url: string,
   providerContext: ProviderContext,
   signal?: AbortSignal,
-  refresh = false,
 ): Promise<unknown> {
-  const requestUrl = refresh
-    ? url + (url.includes("?") ? "&" : "?") + "_vega_refresh=" + Date.now()
-    : url;
-  const response = await providerContext.axios.get(requestUrl, {
+  const response = await providerContext.axios.get(url, {
     responseType: "arraybuffer",
     headers: {
       ...providerContext.commonHeaders,
-      Accept: "application/json, audio/x-mpegurl, application/x-mpegURL, text/plain, */*",
-      "Cache-Control": "no-cache",
+      Accept: "application/x-mpegURL, audio/x-mpegurl, text/plain, */*",
+      "Cache-Control": "no-cache, no-store",
       Pragma: "no-cache",
-      "User-Agent": "Vega-LiveTGTV/1.0",
     },
-    timeout: 30000,
+    timeout: 12000,
     maxRedirects: 5,
     ...(signal ? { signal } : {}),
   });
@@ -536,10 +537,25 @@ async function requestBuffer(
 export async function loadSources(
   providerContext: ProviderContext,
   signal?: AbortSignal,
-  url = playlistUrl,
+  url?: string,
 ): Promise<Source[]> {
-  const text = decodeResponseText(await requestBuffer(url, providerContext, signal, true));
-  return parsePlaylist(text);
+  const endpoints = url ? [url] : playlistUrls;
+  const errors: string[] = [];
+
+  for (const endpoint of endpoints) {
+    try {
+      const body = decodeResponseText(await requestBuffer(endpoint, providerContext, signal));
+      const parsed = parsePlaylist(body);
+      if (!parsed.length) throw new Error("empty playlist");
+      return parsed.map((source) => ({ ...source, playlistUrl: endpoint }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      errors.push(endpoint + ": " + message);
+      if (signal?.aborted) throw error;
+    }
+  }
+
+  throw new Error("LiveTGTV: no usable M3U playlist was returned. " + errors.join(" | "));
 }
 
 function mergePlaylistChannels(sources: Source[]): Channel[] {
@@ -592,34 +608,29 @@ export async function loadChannelSources(
   signal?: AbortSignal,
 ): Promise<Source[]> {
   const apiId = getChannelApiId(id);
-  let detailError: unknown;
-  let missingFromDetail = false;
+  const titlePart = id.includes(":") ? id.slice(id.indexOf(":") + 1) : id;
+  const normalizedTitle = normalizeMatchName(titlePart);
+  const errors: string[] = [];
 
-  if (apiId) {
+  // Try each actual M3U in priority order. A valid playlist that omits this
+  // channel is not considered a successful playback resolution.
+  for (const endpoint of playlistUrls) {
     try {
-      const data = await requestBuffer(channelDetailUrl(apiId), providerContext, signal, true);
-      const sources = parseChannelDetail(id, data);
-      if (sources.length) return sources;
-      missingFromDetail = true;
+      const sources = await loadSources(providerContext, signal, endpoint);
+      const matched = sources.filter((source) =>
+        source.channel.id === id ||
+        (!!apiId && (source.channel.apiId === apiId || source.channel.tvgId === apiId)) ||
+        (!!normalizedTitle && normalizeMatchName(source.channel.title) === normalizedTitle)
+      );
+      if (matched.length) return matched;
+      errors.push(endpoint + ": channel not present");
     } catch (error) {
-      const status = error && typeof error === "object" && "response" in error
-        ? (error as { response?: { status?: number } }).response?.status
-        : undefined;
-      if (status === 404) missingFromDetail = true;
-      detailError = error;
+      errors.push(endpoint + ": " + (error instanceof Error ? error.message : String(error)));
+      if (signal?.aborted) throw error;
     }
   }
 
-  try {
-    const matched = (await loadSources(providerContext, signal)).filter((source) =>
-      source.channel.id === id || (!!apiId && source.channel.apiId === apiId),
-    );
-    if (matched.length) return matched;
-    throw new Error("LiveTGTV: channel is no longer available");
-  } catch (error) {
-    if (missingFromDetail) throw new Error("LiveTGTV: channel is no longer available");
-    throw detailError || error;
-  }
+  throw new Error("LiveTGTV: channel is unavailable in all configured playlists. " + errors.join(" | "));
 }
 
 export async function loadFallbackSources(
@@ -686,38 +697,31 @@ export async function channels(
   providerContext: ProviderContext,
   signal?: AbortSignal,
 ): Promise<Channel[]> {
+  // V3 deliberately invalidates the old API-first catalogue cache.
   try {
-    const cached = await providerContext.kvStore?.get<CacheValue>("channelMetadataV2");
-    if (cached && Array.isArray(cached.channels) && Date.now() - cached.time < 300000) {
+    const cached = await providerContext.kvStore?.get<CacheValue>("channelMetadataV3");
+    if (cached && Array.isArray(cached.channels) && Date.now() - cached.time < 120000) {
       return cached.channels;
     }
   } catch {
-    // A cache failure should never prevent the provider from loading channels.
+    // A cache failure must not prevent the live playlist from loading.
   }
 
   const memoryCached = channelCache.get(providerContext);
-  if (memoryCached && Date.now() - memoryCached.time < 300000) return memoryCached.channels;
+  if (memoryCached && Date.now() - memoryCached.time < 120000) return memoryCached.channels;
   const pending = channelRequests.get(providerContext);
   if (pending) return pending;
 
   const request = (async () => {
-    let result: Channel[];
-    try {
-      result = parseChannelsApi(await requestBuffer(channelsUrl, providerContext, signal));
-    } catch (apiError) {
-      try {
-        result = mergePlaylistChannels(await loadSources(providerContext, signal));
-      } catch {
-        throw apiError;
-      }
-    }
+    const result = mergePlaylistChannels(await loadSources(providerContext, signal));
+    if (!result.length) throw new Error("LiveTGTV: selected playlist contained no channels");
 
     const value = { time: Date.now(), channels: result };
     channelCache.set(providerContext, value);
     try {
-      await providerContext.kvStore?.set("channelMetadataV2", value);
+      await providerContext.kvStore?.set("channelMetadataV3", value);
     } catch {
-      // Metadata remains usable even when persistent storage is unavailable.
+      // Keep the in-memory result when persistent storage is unavailable.
     }
     return result;
   })();
