@@ -5,9 +5,10 @@ export const channelsUrl = website + "/api/public/channels";
 export const channelDetailUrl = (id: string) => channelsUrl + "/" + encodeURIComponent(id);
 export const playlistUrl = website + "/api/public/playlist.m3u";
 export const alternativePlaylistUrl = "https://still-haze-50d5.lindahicks827.workers.dev/playlist.m3u";
+export const HUB_PLAYLIST_URL = "https://tghub.lindahicks827.workers.dev/";
 export const FALLBACK_PLAYLIST_URL = "https://hjh-545.pages.dev/";
-// The TG Hub root is a generic CRUD/API documentation page, not an M3U feed.
-export const playlistUrls = [playlistUrl, alternativePlaylistUrl, FALLBACK_PLAYLIST_URL];
+// The TG TV playlist page publishes the Hub root as its second backup playlist.
+export const playlistUrls = [playlistUrl, alternativePlaylistUrl, HUB_PLAYLIST_URL, FALLBACK_PLAYLIST_URL];
 const channelPrefix = "livetgtv://channel/";
 
 export interface Channel {
@@ -518,12 +519,13 @@ async function requestBuffer(
   url: string,
   providerContext: ProviderContext,
   signal?: AbortSignal,
+  accept = "application/x-mpegURL, audio/x-mpegurl, text/plain, */*",
 ): Promise<unknown> {
   const response = await providerContext.axios.get(url, {
     responseType: "arraybuffer",
     headers: {
       ...providerContext.commonHeaders,
-      Accept: "application/x-mpegURL, audio/x-mpegurl, text/plain, */*",
+      Accept: accept,
       "Cache-Control": "no-cache, no-store",
       Pragma: "no-cache",
     },
@@ -596,33 +598,50 @@ function channelTitleFromId(id: string): string {
   return parts.length > 1 ? parts.slice(1).join(":") : id;
 }
 
+function channelIdAliases(value: string): string[] {
+  const id = String(value || "").trim().toLowerCase();
+  const aliases = new Set([id]);
+  if (id.startsWith("jo-")) aliases.add(id.slice(3));
+  if (id.startsWith("jio-")) aliases.add(id.slice(4));
+  return Array.from(aliases).filter(Boolean);
+}
+
+function sameChannelId(left: string, right: string): boolean {
+  const rightAliases = new Set(channelIdAliases(right));
+  return channelIdAliases(left).some((alias) => rightAliases.has(alias));
+}
+
 function matchChannelSources(sources: Source[], id: string): Source[] {
   const direct = sources.filter((source) => source.channel.id === id);
   if (direct.length) return direct;
 
   const apiId = getChannelApiId(id);
   const title = normalizeIdentityName(channelTitleFromId(id));
-  if (apiId) {
-    const byId = sources.filter((source) =>
-      source.channel.apiId === apiId || source.channel.tvgId === apiId
-    );
-    const exactTitle = byId.filter((source) =>
+  const byId = apiId
+    ? sources.filter((source) =>
+      sameChannelId(source.channel.apiId, apiId) || sameChannelId(source.channel.tvgId, apiId)
+    )
+    : [];
+  if (title) {
+    const exactById = byId.filter((source) =>
       normalizeIdentityName(source.channel.title) === title
     );
-    if (exactTitle.length) return exactTitle;
-
-    // Some older saved links contained only the numeric ID. Use it only
-    // when that ID names one unambiguous channel in the feed; never mix HD/SD.
-    if (byId.length && new Set(byId.map((source) =>
-      normalizeIdentityName(source.channel.title)
-    )).size === 1) return byId;
-    return [];
+    if (exactById.length) return exactById;
   }
 
-  if (!title) return [];
-  return sources.filter((source) =>
+  // Numeric IDs can be re-prefixed by the site (for example jo-460) while
+  // the M3U keeps the bare tvg-id (460). Only use an ID-only match when it is
+  // unambiguous, so HD and SD variants are never mixed.
+  if (byId.length && new Set(byId.map((source) =>
+    normalizeIdentityName(source.channel.title)
+  )).size === 1) return byId;
+
+  // The catalogue API and playlist can use different internal IDs. A title
+  // match is the safe cross-source key, and includes the quality suffix.
+  if (title) return sources.filter((source) =>
     normalizeIdentityName(source.channel.title) === title
   );
+  return [];
 }
 
 export function channelMatchesId(channel: Channel, id: string): boolean {
@@ -630,8 +649,8 @@ export function channelMatchesId(channel: Channel, id: string): boolean {
   const title = normalizeIdentityName(channelTitleFromId(id));
   const rawId = getChannelApiId(id);
   if (rawId) {
-    return (channel.apiId === rawId || channel.tvgId === rawId) &&
-      !!title && normalizeIdentityName(channel.title) === title;
+    const idMatch = sameChannelId(channel.apiId, rawId) || sameChannelId(channel.tvgId, rawId);
+    if (idMatch && (!title || normalizeIdentityName(channel.title) === title)) return true;
   }
   return !!title && normalizeIdentityName(channel.title) === title;
 }
@@ -749,18 +768,32 @@ export function sourceDrm(source: Source): StreamDrm | undefined {
   return { type: "clearkey", clearKeys };
 }
 
+async function loadApiChannels(
+  providerContext: ProviderContext,
+  signal?: AbortSignal,
+): Promise<Channel[]> {
+  return parseChannelsApi(await requestBuffer(
+    channelsUrl,
+    providerContext,
+    signal,
+    "application/json, text/plain, */*",
+  ));
+}
+
 export async function channels(
   providerContext: ProviderContext,
   signal?: AbortSignal,
 ): Promise<Channel[]> {
-  // V3 deliberately invalidates the old API-first catalogue cache.
+  // V4 caches the site catalogue independently from the M3U feeds. This is
+  // important because the site's M3U endpoint can briefly return an empty
+  // 502 playlist even while its channel directory is healthy.
   try {
-    const cached = await providerContext.kvStore?.get<CacheValue>("channelMetadataV3");
+    const cached = await providerContext.kvStore?.get<CacheValue>("channelMetadataV4");
     if (cached && Array.isArray(cached.channels) && Date.now() - cached.time < 120000) {
       return cached.channels;
     }
   } catch {
-    // A cache failure must not prevent the live playlist from loading.
+    // A cache failure must not prevent the live catalogue from loading.
   }
 
   const memoryCached = channelCache.get(providerContext);
@@ -769,13 +802,29 @@ export async function channels(
   if (pending) return pending;
 
   const request = (async () => {
-    const result = mergePlaylistChannels(await loadSources(providerContext, signal));
-    if (!result.length) throw new Error("LiveTGTV: selected playlist contained no channels");
+    let result: Channel[];
+    try {
+      // The official directory supplies channel names, categories and the
+      // original logo URLs. It is metadata only; getStream never uses it.
+      result = await loadApiChannels(providerContext, signal);
+    } catch (apiError) {
+      try {
+        // Keep the M3U as a catalogue fallback if the directory API is down.
+        result = mergePlaylistChannels(await loadSources(providerContext, signal));
+      } catch (playlistError) {
+        const describe = (error: unknown) => error instanceof Error ? error.message : String(error);
+        throw new Error(
+          "LiveTGTV: catalogue API and M3U are unavailable. API: " +
+          describe(apiError) + " | M3U: " + describe(playlistError)
+        );
+      }
+    }
 
+    if (!result.length) throw new Error("LiveTGTV: no channels found in the site directory");
     const value = { time: Date.now(), channels: result };
     channelCache.set(providerContext, value);
     try {
-      await providerContext.kvStore?.set("channelMetadataV3", value);
+      await providerContext.kvStore?.set("channelMetadataV4", value);
     } catch {
       // Keep the in-memory result when persistent storage is unavailable.
     }
