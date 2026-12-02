@@ -1,5 +1,5 @@
 import { Info, ProviderContext } from "../types";
-import { channelId, findChannel, website } from "./playlist";
+import { channelId, findChannel, website } from "./site";
 import { desktopLogoUrl } from "./logo";
 
 export async function getMeta({
