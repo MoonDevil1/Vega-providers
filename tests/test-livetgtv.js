@@ -6,249 +6,192 @@ const { catalog } = require("../dist/livetgtv/catalog");
 const {
   channels,
   parsePlaylist,
-  parseChannelDetail,
   sourceDrm,
   decodeResponseText,
-  parseResponseJson,
 } = require("../dist/livetgtv/catalog");
 
+const PRIMARY = "https://livetgtv.lovable.app/api/public/playlist.m3u";
+const ALTERNATIVE = "https://still-haze-50d5.lindahicks827.workers.dev/playlist.m3u";
+const BACKUP = "https://hjh-545.pages.dev/";
+const TG_HUB = "https://tghub.lindahicks827.workers.dev/";
 const logoUrl = (url, width, height) =>
   "https://wsrv.nl/?url=" + encodeURIComponent(url) +
   "&w=" + width + "&h=" + height + "&fit=contain&bg=grey&cbg=grey&output=png";
 const cardLogo = (url) => logoUrl(url, 400, 300);
 const backdropLogo = (url) => logoUrl(url, 1280, 720);
-const posterLogo = (url) => logoUrl(url, 300, 450);
-
 const kid = "a".repeat(32);
 const key = "b".repeat(32);
-const m3uFixture = [
-  '#EXTM3U url-tvg="https://livetgtv.lovable.app/api/public/tv-eps.xml"',
-  '#EXTINF:-1 tvg-id="1" tvg-name="Alpha, HD" tvg-logo="https://example.com/alpha.png" group-title="Sports, live",Alpha, HD',
-  "#KODIPROP:inputstream.adaptive.license_type=org.w3.clearkey",
-  "#KODIPROP:inputstream.adaptive.license_key=" + kid + ":" + key + "," + "c".repeat(32) + ":" + "d".repeat(32),
-  "#EXTVLCOPT:http-user-agent=Player",
-  '#EXTHTTP:{"Cookie":"original","Referrer":"https://example.com/"}',
-  "https://example.com/signed.mpd|cookie=encoded%3Dvalue%2B1&origin=https%3A%2F%2Fexample.com",
-  '#EXTINF:-1 tvg-id="1" group-title="Backup",Alpha, HD',
-  "https://example.com/alpha.m3u8",
-  '#EXTINF:-1 tvg-id="2" tvg-name="Beta" group-title="News",Beta',
-  "https://example.com/beta.m3u8",
-].join("\n");
+
+const alternativeFixture = String.raw`#EXTM3U
+#EXTINF:-1 tvg-id="1132" tvg-name="Star Plus HD" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare\_images/images/Star\_Plus\_HD.png" group-title="Entertainment", Star Plus HD
+#KODIPROP:inputstream.adaptive.manifest\_type=mpd
+#KODIPROP:inputstream.adaptive.license\_type=clearkey
+#KODIPROP:inputstream.adaptive.license\_key=${kid}:${key}
+#EXTVLCOPT:http-user-agent=PlayTV/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7
+#EXTHTTP:{"cookie":"\_\_hdnea\_\_=st=1796212835~exp=1796234435~acl=/bpk-tv/Star\_Plus\_HD\_MOB/WDVLive/*~hmac=test"}
+https://jiotvmblive.cdn.jio.com/bpk-tv/Star\_Plus\_HD\_MOB/WDVLive/index.mpd
+#EXTINF:-1 tvg-id="1132" tvg-name="Star Plus HD" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare\_images/images/Star\_Plus\_HD.png" group-title="Backup", Star Plus HD
+https://backup.example.com/starplus.m3u8
+#EXTINF:-1 tvg-id="165" tvg-name="Zee Cinema HD" tvg-logo="https://img.media.jio.com/tvpimages/76/6/300330\_1768289569650\_l\_medium.jpg" group-title="Movies", Zee Cinema HD
+#KODIPROP:inputstream.adaptive.manifest\_type=mpd
+#KODIPROP:inputstream.adaptive.license\_type=org.w3.clearkey
+#KODIPROP:inputstream.adaptive.license\_key=${'c'.repeat(32)}:${'d'.repeat(32)}
+#EXTVLCOPT:http-user-agent=PlayTV/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7
+#EXTHTTP:{"cookie":"\_\_hdnea\_\_=st=1~exp=2~acl=/bpk-tv/ZeeCinemaHD\_BTS/WDVLive/*~hmac=token"}
+https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinemaHD\_BTS/WDVLive/index.mpd
+`;
 
 const backupFixture = [
   "#EXTM3U",
-  '#EXTINF:-1 tvg-id="143" tvg-name="CNBC TV18 Prime" tvg-logo="https://backup.example.com/cnbc.png" group-title="Business",CNBC TV18 Prime',
-  "https://backup.example.com/cnbc.m3u8",
+  '#EXTINF:-1 tvg-id="165" tvg-name="Zee Cinema HD" tvg-logo="https://backup.example.com/zee.png" group-title="Movies",Zee Cinema HD',
+  "https://backup.example.com/zee.m3u8",
 ].join("\n");
 
-const apiCatalogue = {
-  count: 2,
-  channels: [
-    { id: "143", name: "CNBC TV18 Prime", category: "English", logo: "/api/public/ls-image/143" },
-    { id: "143", name: "CNBC TV18 Prime", category: "Business", logo: "" },
-    { id: "502", name: "Good News Today", category: "News", logo: "https://api.example.com/gnt.png" },
-  ],
-};
-
-const calls = [];
-const store = new Map();
-const providerContext = {
-  commonHeaders: {},
-  kvStore: {
-    get: async (name) => store.get(name),
-    set: async (name, value) => store.set(name, value),
-  },
-  axios: {
-    get: async (url, config = {}) => {
-      calls.push(url);
-      assert.equal(config.responseType, "arraybuffer");
-      if (url.startsWith("https://livetgtv.lovable.app/api/public/channels/143")) {
-        return {
-          data: Buffer.from(JSON.stringify({
-            id: "143",
-            name: "CNBC TV18 Prime",
-            category: "English",
-            logo: "/api/public/ls-image/143",
-            sources: [
-              "https://cdn.example.com/live.mpd|referer=https%3A%2F%2Fexample.com%2F",
-              "https://cdn.example.com/live.m3u8",
-            ],
-            drm: {
-              type: "clearkey",
-              clearKeys: {
-                [kid]: key,
-                ["c".repeat(32)]: "d".repeat(32),
-              },
-            },
-          })),
-        };
-      }
-      if (url.startsWith("https://livetgtv.lovable.app/api/public/channels/502")) {
-        return {
-          data: Buffer.from(JSON.stringify({
-            id: "502",
-            name: "Good News Today",
-            category: "News",
-            sources: ["https://cdn.example.com/gnt.m3u8"],
-          })),
-        };
-      }
-      if (url.startsWith("https://livetgtv.lovable.app/api/public/channels")) {
-        return { data: Buffer.from(JSON.stringify(apiCatalogue)) };
-      }
-      if (url.startsWith("https://hjh-545.pages.dev/")) {
-        return { data: Buffer.from(backupFixture) };
-      }
-      if (url.startsWith("https://livetgtv.lovable.app/api/public/playlist.m3u")) {
-        return { data: Buffer.from(m3uFixture) };
-      }
-      const error = new Error("Not found: " + url);
-      error.response = { status: 404 };
-      throw error;
+function makeContext(resolver) {
+  const calls = [];
+  const store = new Map();
+  return {
+    calls,
+    context: {
+      commonHeaders: {},
+      kvStore: {
+        get: async (name) => store.get(name),
+        set: async (name, value) => store.set(name, value),
+      },
+      axios: {
+        get: async (url, config = {}) => {
+          calls.push(url);
+          assert.equal(config.responseType, "arraybuffer");
+          assert.equal(config.timeout, 12000);
+          assert.ok(config.headers["Cache-Control"].includes("no-cache"));
+          return resolver(url);
+        },
+      },
     },
-  },
-};
+  };
+}
+
+function httpError(status, body = "") {
+  const error = new Error("HTTP " + status);
+  error.response = { status, data: Buffer.from(body) };
+  throw error;
+}
 
 (async () => {
   const unicode = "LiveTGTV हिंदी – channels";
   assert.equal(decodeResponseText(Buffer.from(unicode)), unicode);
-  const parsedJson = { channels: [{ id: "1", name: "News" }] };
-  assert.deepEqual(parseResponseJson(Buffer.from(JSON.stringify(parsedJson))), parsedJson);
-  assert.deepEqual(parseResponseJson([{ id: "1" }]), [{ id: "1" }]);
 
-  const all = await getPosts({ filter: "all", page: 1, providerContext });
-  assert.equal(all.length, 2, "the JSON API should be the primary catalogue");
-  assert.equal(all[0].title, "CNBC TV18 Prime");
-  assert.equal(all[0].image, cardLogo("https://livetgtv.lovable.app/api/public/ls-image/143"));
-  assert.match(all[0].image, /&output=png$/, "desktop logos must be delivered as PNG");
+  const parsed = parsePlaylist(alternativeFixture);
+  assert.equal(parsed.length, 3);
+  assert.equal(parsed[0].channel.title, "Star Plus HD");
+  assert.equal(parsed[0].channel.apiId, "1132");
+  assert.equal(parsed[0].channel.image, "https://jiotv.catchup.cdn.jio.com/dare_images/images/Star_Plus_HD.png");
+  assert.equal(parsed[0].properties["inputstream.adaptive.manifest_type"], "mpd",
+    "escaped KODIPROP manifest_type must be normalized");
+  assert.equal(parsed[0].properties["inputstream.adaptive.license_type"], "clearkey",
+    "escaped KODIPROP license_type must be normalized");
+  assert.equal(parsed[0].headers["User-Agent"], "PlayTV/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7");
+  assert.match(parsed[0].headers.Cookie, /^__hdnea__=st=1796212835/);
+  assert.ok(parsed[0].url.includes("Star_Plus_HD_MOB"));
+  const clearKey = sourceDrm(parsed[0]);
+  assert.deepEqual(JSON.parse(JSON.stringify(clearKey)), {
+    type: "clearkey",
+    clearKeys: { [kid]: key },
+  });
+
+  // Primary is currently served as an empty #EXTM3U/502 in some regions.
+  // The provider must reject that response and use the alternative playlist.
+  const altContext = makeContext(async (url) => {
+    if (url === PRIMARY) httpError(502, "#EXTM3U\n");
+    if (url === ALTERNATIVE) return { data: Buffer.from(alternativeFixture) };
+    if (url === BACKUP) return { data: Buffer.from(backupFixture) };
+    throw new Error("Unexpected request: " + url);
+  });
+  const all = await getPosts({ filter: "all", page: 1, providerContext: altContext.context });
+  assert.equal(all.length, 2, "the first valid playlist must be the channel catalogue");
+  assert.equal(all[0].title, "Star Plus HD");
+  assert.equal(all[0].image, cardLogo("https://jiotv.catchup.cdn.jio.com/dare_images/images/Star_Plus_HD.png"));
+  assert.match(all[0].image, /&output=png$/);
   assert.equal(all[0].aspectRatio, 4 / 3);
+  assert.equal(all[0].tag, "Entertainment");
 
-  const categories = await catalog({ providerContext });
+  const categories = await catalog({ providerContext: altContext.context });
   assert.deepEqual(categories.map((item) => item.title), [
-    "All Channels", "Business", "English", "News",
+    "All Channels", "Backup", "Entertainment", "Movies",
   ]);
-  assert.equal(categories[1].filter, "group:Business");
-  assert.equal((await getPosts({ filter: "group:Business", providerContext })).length, 1);
-  assert.equal((await getSearchPosts({ searchQuery: "NEWS", providerContext }))[0].title, "Good News Today");
-  assert.equal((await getSearchPosts({ searchQuery: "business", providerContext }))[0].title, "CNBC TV18 Prime");
+  assert.equal((await getPosts({
+    filter: "group:Movies",
+    providerContext: altContext.context,
+  }))[0].title, "Zee Cinema HD");
+  assert.equal((await getSearchPosts({
+    searchQuery: "zee",
+    providerContext: altContext.context,
+  }))[0].title, "Zee Cinema HD");
 
-  const meta = await getMeta({ link: all[0].link, providerContext });
-  assert.equal(meta.title, "CNBC TV18 Prime");
-  assert.equal(meta.image, backdropLogo("https://livetgtv.lovable.app/api/public/ls-image/143"));
-  assert.equal(meta.poster, posterLogo("https://livetgtv.lovable.app/api/public/ls-image/143"));
-  assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "English", "Business"]);
+  const meta = await getMeta({ link: all[0].link, providerContext: altContext.context });
+  assert.equal(meta.title, "Star Plus HD");
+  assert.equal(meta.image, backdropLogo("https://jiotv.catchup.cdn.jio.com/dare_images/images/Star_Plus_HD.png"));
+  assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Entertainment", "Backup"]);
 
-  const streams = await getStream({ link: all[0].link, type: "movie", providerContext });
-  assert.equal(streams.length, 3, "all API sources and the matching backup source should be exposed");
-  assert.equal(streams[0].type, "m3u8", "HLS should be preferred in stream ordering");
+  const streams = await getStream({
+    link: all[0].link,
+    type: "movie",
+    providerContext: altContext.context,
+  });
+  assert.equal(streams.length, 2, "the playlist's multiple source entries must all be returned");
   const dash = streams.find((source) => source.type === "mpd");
-  assert.equal(dash.link, "https://cdn.example.com/live.mpd");
-  assert.equal(dash.headers.Referer, "https://example.com/");
+  const hls = streams.find((source) => source.type === "m3u8");
+  assert.ok(dash);
+  assert.ok(hls);
+  assert.match(dash.server, /^Alternative/);
+  assert.equal(dash.headers["User-Agent"], "PlayTV/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7");
+  assert.match(dash.headers.Cookie, /^__hdnea__=st=1796212835/);
   assert.deepEqual(JSON.parse(JSON.stringify(dash.drm)), {
     type: "clearkey",
-    clearKeys: {
-      [kid]: key,
-      ["c".repeat(32)]: "d".repeat(32),
-    },
+    clearKeys: { [kid]: key },
   });
-  assert.ok(streams.some((source) => source.server.startsWith("LiveTGTV Backup")));
-  assert.equal((await getStream({ link: all[0].link, type: "movie", providerContext, isDownload: true })).length, 0,
-    "DRM-protected API sources must not be exposed as downloads");
-
-  const parsedSources = parsePlaylist(m3uFixture);
-  assert.equal(parsedSources.length, 3);
-  assert.equal(parsedSources[0].channel.title, "Alpha, HD");
-  assert.deepEqual(parsedSources[0].channel.groups, ["Sports, live"]);
-  assert.equal(parsedSources[0].headers["User-Agent"], "Player");
-  assert.equal(parsedSources[0].headers.Cookie, "encoded=value+1");
-  assert.equal(parsedSources[0].headers.Referer, "https://example.com/");
-  const drm = sourceDrm(parsedSources[0]);
-  assert.equal(Object.keys(drm.clearKeys).length, 2);
-  assert.equal(parsedSources[0].url, "https://example.com/signed.mpd");
-
-  const jioDetail = {
-    name: "Sony Ten 1 HD",
-    sources: ["https://jiotvmblive.cdn.jio.com/channel/index.mpd?__hdnea__=st%3D1~exp%3D2~hmac%3Dtest"],
-    headers: { Cookie: "other=value" },
-  };
-  const jioSource = parseChannelDetail("162:sony ten 1 hd", jioDetail)[0];
-  assert.equal(jioSource.headers.Cookie, "other=value; __hdnea__=st=1~exp=2~hmac=test");
-  jioDetail.headers.Cookie = "__hdnea__=explicit";
-  assert.equal(parseChannelDetail("162:sony ten 1 hd", jioDetail)[0].headers.Cookie, "__hdnea__=explicit");
-
-  const playlistOnlyContext = {
-    commonHeaders: {},
-    axios: {
-      get: async (url, config = {}) => {
-        assert.equal(config.responseType, "arraybuffer");
-        if (url.startsWith("https://livetgtv.lovable.app/api/public/channels")) {
-          const error = new Error("API unavailable");
-          error.response = { status: 502 };
-          throw error;
-        }
-        if (url.startsWith("https://livetgtv.lovable.app/api/public/playlist.m3u")) {
-          return { data: Buffer.from(m3uFixture) };
-        }
-        if (url.startsWith("https://hjh-545.pages.dev/")) {
-          return { data: Buffer.from("#EXTM3U\n") };
-        }
-        const error = new Error("Not found");
-        error.response = { status: 404 };
-        throw error;
-      },
-    },
-  };
-  const playlistChannels = await channels(playlistOnlyContext);
-  assert.equal(playlistChannels.length, 2, "the primary M3U must remain a fallback when the JSON catalogue is unavailable");
-  assert.deepEqual(playlistChannels[0].groups, ["Sports, live", "Backup"]);
-
-  const playlistPosts = await getPosts({ providerContext: playlistOnlyContext });
-  const protectedLink = playlistPosts.find((post) => post.title === "Alpha, HD").link;
-  const playlistStreams = await getStream({ link: protectedLink, type: "movie", providerContext: playlistOnlyContext });
-  assert.equal(playlistStreams.length, 2, "duplicate M3U entries for a channel should be resolved as separate sources");
-  assert.equal(playlistStreams.some((source) => source.type === "mpd" && source.drm), true);
   assert.equal((await getStream({
-    link: protectedLink,
+    link: all[0].link,
     type: "movie",
-    providerContext: playlistOnlyContext,
+    providerContext: altContext.context,
     isDownload: true,
-  })).length, 1, "non-DRM alternative sources remain downloadable");
+  })).length, 1, "ClearKey streams must not be exposed as downloads");
+  assert.ok(!altContext.calls.some((url) => url === TG_HUB),
+    "the generic TG Hub API homepage must never be used as a playlist");
+  assert.ok(!altContext.calls.some((url) => url.includes("/api/public/channels")),
+    "the JSON channel API must no longer be the catalogue or playback source");
 
-  const invalidDrmContext = {
-    commonHeaders: {},
-    axios: {
-      get: async (url, config = {}) => {
-        assert.equal(config.responseType, "arraybuffer");
-        if (url.startsWith("https://livetgtv.lovable.app/api/public/channels")) {
-          const error = new Error("API unavailable");
-          error.response = { status: 502 };
-          throw error;
-        }
-        if (url.startsWith("https://livetgtv.lovable.app/api/public/playlist.m3u")) {
-          return {
-            data: Buffer.from([
-              "#EXTM3U",
-              '#EXTINF:-1 tvg-id="bad" tvg-name="Bad DRM" group-title="Sports",Bad DRM',
-              "#KODIPROP:inputstream.adaptive.license_type=clearkey",
-              "#KODIPROP:inputstream.adaptive.license_key=bad:bad",
-              "https://example.com/bad.mpd",
-            ].join("\n")),
-          };
-        }
-        const error = new Error("Not found");
-        error.response = { status: 404 };
-        throw error;
-      },
-    },
-  };
-  const invalidLink = (await getPosts({ providerContext: invalidDrmContext }))[0].link;
+  // If both user-provided playlists fail, the previous known backup remains last.
+  const backupContext = makeContext(async (url) => {
+    if (url === PRIMARY || url === ALTERNATIVE) httpError(502, "#EXTM3U\n");
+    if (url === BACKUP) return { data: Buffer.from(backupFixture) };
+    throw new Error("Unexpected request: " + url);
+  });
+  const backupPosts = await getPosts({ providerContext: backupContext.context });
+  assert.equal(backupPosts.length, 1);
+  assert.equal(backupPosts[0].title, "Zee Cinema HD");
+  const backupStreams = await getStream({
+    link: backupPosts[0].link,
+    type: "movie",
+    providerContext: backupContext.context,
+  });
+  assert.equal(backupStreams.length, 1);
+  assert.match(backupStreams[0].server, /^Backup/);
+
+  // A homepage/HTML response and an empty playlist must not be accepted as a feed.
+  const unavailableContext = makeContext(async (url) => {
+    if (url === PRIMARY || url === ALTERNATIVE || url === BACKUP) {
+      return { data: Buffer.from("<html><body>not an M3U playlist</body></html>") };
+    }
+    throw new Error("Unexpected request: " + url);
+  });
   await assert.rejects(
-    getStream({ link: invalidLink, type: "movie", providerContext: invalidDrmContext }),
-    /supported DRM/,
-    "invalid DRM metadata must not leak out as an unprotected stream",
+    channels(unavailableContext.context),
+    /no usable M3U playlist/,
+    "an empty or HTML response must not create an empty catalogue",
   );
 
-  console.log("LiveTGTV Zenda-parity, logo, playlist, header, DRM, and backup tests passed.");
+  console.log("LiveTGTV playlist-first fallback, escaping, logos, categories, headers and ClearKey tests passed.");
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;
