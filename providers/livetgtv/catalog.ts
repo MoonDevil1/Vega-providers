@@ -1,5 +1,5 @@
 import { Catalog, ProviderContext } from "../types";
-import { channels, parsePlaylist, decodeResponseText, parseResponseJson } from "./playlist";
+import { channels, parsePlaylist, parseChannelDetail, sourceDrm, decodeResponseText, parseResponseJson } from "./playlist";
 
 export const catalog = async ({
   providerContext,
@@ -32,4 +32,4 @@ export async function genres({
   return (await catalog({ providerContext, signal })).slice(1);
 }
 
-export { parsePlaylist, decodeResponseText, parseResponseJson };
+export { channels, parsePlaylist, parseChannelDetail, sourceDrm, decodeResponseText, parseResponseJson };
