@@ -475,7 +475,7 @@ export function parsePlaylist(text: string): Source[] {
   for (const rawLine of normalized.split(/\r?\n/)) {
     // The upstream M3U escapes literal underscores as \\_. Normalize before
     // parsing Kodi property names, EXTHTTP JSON, logos and media URLs.
-    const line = rawLine.trim().replace(/\\\\_/g, "_");
+    const line = rawLine.trim().replace(/\\_/g, "_");
     if (!line) continue;
 
     if (/^#EXTINF:/i.test(line)) {
@@ -598,8 +598,30 @@ export function channelMatchesId(channel: Channel, id: string): boolean {
   return false;
 }
 
-export async function findChannel(id: string, providerContext: ProviderContext): Promise<Channel | undefined> {
-  return (await channels(providerContext)).find((channel) => channelMatchesId(channel, id));
+export async function findChannel(
+  id: string,
+  providerContext: ProviderContext,
+): Promise<Channel | undefined> {
+  const cached = (await channels(providerContext)).find((channel) => channelMatchesId(channel, id));
+  if (cached) return cached;
+
+  const apiId = getChannelApiId(id);
+  const title = id.includes(":") ? id.slice(id.indexOf(":") + 1) : id;
+  const normalizedTitle = normalizeMatchName(title);
+  for (const endpoint of playlistUrls.slice(1)) {
+    try {
+      const sources = await loadSources(providerContext, undefined, endpoint);
+      const match = sources.find((source) =>
+        source.channel.id === id ||
+        (!!apiId && (source.channel.apiId === apiId || source.channel.tvgId === apiId)) ||
+        (!!normalizedTitle && normalizeMatchName(source.channel.title) === normalizedTitle)
+      );
+      if (match) return match.channel;
+    } catch {
+      // Keep checking the remaining playlist fallbacks.
+    }
+  }
+  return undefined;
 }
 
 export async function loadChannelSources(
