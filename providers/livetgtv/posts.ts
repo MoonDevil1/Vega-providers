@@ -1,52 +1,64 @@
 import { Post, ProviderContext } from "../types";
-import { channelLink, loadChannels } from "./playlist";
+import { Channel, channelLink, channels } from "./playlist";
 import { desktopLogoUrl } from "./logo";
 
-function toPost(channel: Awaited<ReturnType<typeof loadChannels>>[number]): Post {
+function toPost(channel: Channel): Post {
   return {
-    title: channel.name,
+    title: channel.title,
     link: channelLink(channel.id),
-    image: desktopLogoUrl(channel.logo),
+    image: desktopLogoUrl(channel.image),
     aspectRatio: 4 / 3,
-    tag: channel.group,
-    cornerTag: channel.requiresDrm ? "DRM" : channel.requiresAuthorization ? "Login" : "LIVE",
+    tag: channel.groups[0] || "Live TV",
+    cornerTag: "LIVE",
   };
+}
+
+function selectedGroup(filter?: string): string | undefined {
+  if (!filter || !filter.startsWith("group:")) return undefined;
+  const value = filter.slice(6);
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 export async function getPosts({
   filter,
   page = 1,
   providerContext,
+  signal,
 }: {
   filter?: string;
   page?: number;
   providerContext: ProviderContext;
+  signal?: AbortSignal;
 }): Promise<Post[]> {
-  const channels = await loadChannels(providerContext);
-  const route = String(filter || "all");
-  const selected = route.startsWith("group:")
-    ? channels.filter((channel) => channel.group === route.slice(6))
-    : channels;
-  const start = (Math.max(1, page) - 1) * 60;
-  return selected.slice(start, start + 60).map(toPost);
+  const group = selectedGroup(filter);
+  const items = (await channels(providerContext, signal)).filter((item) =>
+    !group || item.groups.includes(group)
+  );
+  const offset = (Math.max(1, page) - 1) * 40;
+  return items.slice(offset, offset + 40).map(toPost);
 }
 
 export async function getSearchPosts({
   searchQuery,
   page = 1,
   providerContext,
+  signal,
 }: {
   searchQuery: string;
   page?: number;
   providerContext: ProviderContext;
+  signal?: AbortSignal;
 }): Promise<Post[]> {
   const query = String(searchQuery || "").trim().toLowerCase();
   if (!query) return [];
-  const channels = await loadChannels(providerContext);
-  const matched = channels.filter((channel) =>
-    channel.name.toLowerCase().includes(query) ||
-    channel.group.toLowerCase().includes(query)
+  const matched = (await channels(providerContext, signal)).filter((channel) =>
+    channel.title.toLowerCase().includes(query) ||
+    channel.groups.some((group) => group.toLowerCase().includes(query))
   );
-  const start = (Math.max(1, page) - 1) * 60;
-  return matched.slice(start, start + 60).map(toPost);
+  const offset = (Math.max(1, page) - 1) * 40;
+  return matched.slice(offset, offset + 40).map(toPost);
 }
