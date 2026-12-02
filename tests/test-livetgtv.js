@@ -9,7 +9,7 @@ const {
   decodeSiteResponseNode,
   parseSitePlayerResponse,
   signedPlayerUrl,
-} = require("../dist/livetgtv/site");
+} = require("../dist/livetgtv/catalog");
 
 const CHANNELS_API = website + "/api/public/channels";
 const PLAYER_FN = website + "/_serverFn/" + playerConfigFunctionId;
