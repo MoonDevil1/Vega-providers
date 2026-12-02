@@ -1,29 +1,64 @@
-import { Stream, ProviderContext } from "../types";
-import { channelId, loadChannelSources, playlistUrl, alternativePlaylistUrl, HUB_PLAYLIST_URL, FALLBACK_PLAYLIST_URL, sourceDrm, Source } from "./playlist";
+import { Stream, ProviderContext, StreamDrm } from "../types";
+import {
+  channelId,
+  getChannelApiId,
+  getSitePlayerConfig,
+  getSiteStreamDrm,
+  signedPlayerUrl,
+  website,
+} from "./site";
 
-function streamType(source: Source, drm: ReturnType<typeof sourceDrm>): string {
-  const hint = (source.properties["inputstream.adaptive.manifest_type"] || "").toLowerCase();
-  const url = source.url.toLowerCase();
-  if (hint === "mpd" || /\.mpd(?:[?/#]|$)/i.test(url)) return "mpd";
-  if (hint === "hls" || /\.m3u8(?:[?/#]|$)/i.test(url)) return "m3u8";
-  if (/\.(?:mp4|m4v)(?:[?/#]|$)/i.test(url)) return "mp4";
+type StreamServer = {
+  label: string;
+  urls: string[];
+  cookie?: string;
+  drm?: StreamDrm;
+};
+
+function streamType(url: string, drm?: StreamDrm): string {
+  const value = url.toLowerCase();
+  if (/\.mpd(?:[?/#]|$)/i.test(value)) return "mpd";
+  if (/\.m3u8(?:[?/#]|$)/i.test(value)) return "m3u8";
+  if (/\.(?:mp4|m4v)(?:[?/#]|$)/i.test(value)) return "mp4";
   return drm ? "mpd" : "m3u8";
 }
 
-function sourceFingerprint(source: Source, drm: ReturnType<typeof sourceDrm>): string {
-  return JSON.stringify([
-    source.url,
-    Object.entries(source.headers).sort(([a], [b]) => a.localeCompare(b)),
-    drm || null,
-  ]);
+function makeHeaders(channelApiId: string, cookie?: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    Referer: website + "/embed/" + encodeURIComponent(channelApiId),
+    Origin: website,
+  };
+  // TG TV's iframe appends this token to every manifest and segment URL.
+  // Supplying it as a Cookie also lets native request engines authenticate
+  // segment requests after they resolve relative URLs from the manifest.
+  if (cookie) headers.Cookie = cookie;
+  return headers;
 }
 
-function sourceLabel(url?: string): string {
-  if (url === playlistUrl) return "Primary";
-  if (url === alternativePlaylistUrl) return "Backup 1";
-  if (url === HUB_PLAYLIST_URL) return "Backup 2";
-  if (url === FALLBACK_PLAYLIST_URL) return "Legacy Backup";
-  return "Playlist";
+function collectServers(config: Awaited<ReturnType<typeof getSitePlayerConfig>>): StreamServer[] {
+  const servers: StreamServer[] = [];
+  const primaryDrm = getSiteStreamDrm(config.clearKeys);
+  if (config.urls.length) {
+    servers.push({
+      label: "TG TV • Server 1",
+      urls: config.urls,
+      cookie: config.cookie,
+      drm: primaryDrm,
+    });
+  }
+
+  for (let index = 0; index < (config.backups || []).length; index++) {
+    const backup = config.backups![index];
+    if (!backup.urls?.length) continue;
+    const drm = getSiteStreamDrm(backup.clearKeys, backup.keyId, backup.key);
+    servers.push({
+      label: "TG TV • " + (backup.label || "Server " + (index + 2)),
+      urls: backup.urls,
+      cookie: backup.cookie || config.cookie,
+      drm: drm || primaryDrm,
+    });
+  }
+  return servers;
 }
 
 export async function getStream({
@@ -39,42 +74,40 @@ export async function getStream({
   isDownload?: boolean;
 }): Promise<Stream[]> {
   const id = channelId(link);
-  // Every playback resolves directly from a fresh M3U. Do not depend on the
-  // channel JSON API or cached signed URLs/cookies.
-  const sources = await loadChannelSources(id, providerContext, signal);
-  if (!sources.length) throw new Error("LiveTGTV: channel is no longer available in configured playlists");
+  const apiId = getChannelApiId(id);
+  if (!apiId) throw new Error("LiveTGTV: invalid site channel ID");
+
+  // This is the exact server function used by TG TV's /embed and /watch pages.
+  // It resolves their signed DASH/HLS URLs and ClearKey config; no M3U is read.
+  const config = await getSitePlayerConfig(apiId, providerContext, signal);
+  if (config.id && config.id !== apiId) {
+    throw new Error("LiveTGTV: site returned a different channel stream");
+  }
 
   const streams: Stream[] = [];
   const seen = new Set<string>();
-  let invalid = false;
 
-  for (const source of sources) {
-    try {
-      const drm = sourceDrm(source);
+  for (const server of collectServers(config)) {
+    for (const rawUrl of server.urls) {
+      const url = signedPlayerUrl(rawUrl, server.cookie);
+      const drm = server.drm;
       if (isDownload && drm) continue;
-
-      const type = streamType(source, drm);
-      const fingerprint = sourceFingerprint(source, drm);
+      const headers = makeHeaders(apiId, server.cookie);
+      const fingerprint = JSON.stringify([url, headers, drm || null]);
       if (seen.has(fingerprint)) continue;
       seen.add(fingerprint);
-
       streams.push({
-        server: sourceLabel(source.playlistUrl) + " • " + (source.group || "Live TV") + " • " + type.toUpperCase(),
-        link: source.url,
-        type,
-        ...(Object.keys(source.headers).length ? { headers: source.headers } : {}),
+        server: server.label + " • " + streamType(url, drm).toUpperCase(),
+        link: url,
+        type: streamType(url, drm),
+        headers,
         ...(drm ? { drm } : {}),
       });
-    } catch {
-      invalid = true;
     }
   }
 
-  if (!streams.length && invalid) {
-    throw new Error("LiveTGTV: no source has a supported DRM configuration");
+  if (!streams.length) {
+    throw new Error("LiveTGTV: the site's iframe player has no working stream for this channel");
   }
-
-  // Keep playlist order: primary first, then alternative and backup feeds.
-  // Vega can try the next entry when a preferred stream is unavailable.
   return streams;
 }
