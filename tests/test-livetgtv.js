@@ -7,10 +7,10 @@ const {
   channels,
   parsePlaylist,
   parseChannelDetail,
+  sourceDrm,
   decodeResponseText,
   parseResponseJson,
-  loadSources,
-} = require("../dist/livetgtv/playlist");
+} = require("../dist/livetgtv/catalog");
 
 const logoUrl = (url, width, height) =>
   "https://wsrv.nl/?url=" + encodeURIComponent(url) +
@@ -162,7 +162,7 @@ const providerContext = {
   assert.equal(parsedSources[0].headers["User-Agent"], "Player");
   assert.equal(parsedSources[0].headers.Cookie, "encoded=value+1");
   assert.equal(parsedSources[0].headers.Referer, "https://example.com/");
-  const drm = require("../dist/livetgtv/playlist").sourceDrm(parsedSources[0]);
+  const drm = sourceDrm(parsedSources[0]);
   assert.equal(Object.keys(drm.clearKeys).length, 2);
   assert.equal(parsedSources[0].url, "https://example.com/signed.mpd");
 
