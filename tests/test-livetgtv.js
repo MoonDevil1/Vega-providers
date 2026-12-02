@@ -22,7 +22,7 @@ const posterLogo = (url) => logoUrl(url, 300, 450);
 const kid = "a".repeat(32);
 const key = "b".repeat(32);
 const m3uFixture = [
-  "#EXTM3U url-tvg=\\"https://livetgtv.lovable.app/api/public/tv-eps.xml\\"",
+  '#EXTM3U url-tvg="https://livetgtv.lovable.app/api/public/tv-eps.xml"',
   '#EXTINF:-1 tvg-id="1" tvg-name="Alpha, HD" tvg-logo="https://example.com/alpha.png" group-title="Sports, live",Alpha, HD',
   "#KODIPROP:inputstream.adaptive.license_type=org.w3.clearkey",
   "#KODIPROP:inputstream.adaptive.license_key=" + kid + ":" + key + "," + "c".repeat(32) + ":" + "d".repeat(32),
