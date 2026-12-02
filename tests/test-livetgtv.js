@@ -41,6 +41,18 @@ https://backup.example.com/starplus.m3u8
 https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinemaHD\_BTS/WDVLive/index.mpd
 `;
 
+const primaryFixture = String.raw`#EXTM3U
+#EXTINF:-1 tvg-id="1132" tvg-name="Star Plus HD" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare\\_images/images/Star\\_Plus\\_HD.png" group-title="Entertainment", Star Plus HD
+https://primary.example.com/starplus.mp4
+#EXTINF:-1 tvg-id="1132" tvg-name="Star Plus" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare\\_images/images/Star\\_Plus.png" group-title="Entertainment", Star Plus
+https://primary.example.com/starplus-sd.m3u8
+`;
+
+const aggregateBackupFixture = String.raw`#EXTM3U
+#EXTINF:-1 tvg-id="1132" tvg-name="Star Plus HD" group-title="Backup", Star Plus HD
+https://backup.example.com/starplus-backup.m3u8
+`;
+
 const backupFixture = [
   "#EXTM3U",
   '#EXTINF:-1 tvg-id="165" tvg-name="Zee Cinema HD" tvg-logo="https://backup.example.com/zee.png" group-title="Movies",Zee Cinema HD',
@@ -160,6 +172,37 @@ function httpError(status, body = "") {
     "the generic TG Hub API homepage must never be used as a playlist");
   assert.ok(!altContext.calls.some((url) => url.includes("/api/public/channels")),
     "the JSON channel API must no longer be the catalogue or playback source");
+
+  // When the primary feed contains a channel, still retain alternative and
+  // backup stream URLs in strict priority order. Same tvg-id HD/SD variants
+  // must remain separate channels and must not leak into the selected stream.
+  const aggregateContext = makeContext(async (url) => {
+    if (url === PRIMARY) return { data: Buffer.from(primaryFixture) };
+    if (url === ALTERNATIVE) return { data: Buffer.from(alternativeFixture) };
+    if (url === BACKUP) return { data: Buffer.from(aggregateBackupFixture) };
+    throw new Error("Unexpected request: " + url);
+  });
+  const aggregatePosts = await getPosts({
+    providerContext: aggregateContext.context,
+  });
+  assert.equal(aggregatePosts.length, 2, "HD and SD channels sharing a tvg-id must stay distinct");
+  assert.equal(aggregatePosts[0].title, "Star Plus HD");
+  const aggregateStreams = await getStream({
+    link: aggregatePosts[0].link,
+    type: "movie",
+    providerContext: aggregateContext.context,
+  });
+  assert.equal(aggregateStreams.length, 4,
+    "matching source entries from primary, alternative and backup feeds must all be exposed");
+  assert.deepEqual(
+    aggregateStreams.map((entry) => entry.server.split(" • ")[0]),
+    ["Primary", "Alternative", "Alternative", "Backup"],
+    "playback sources must preserve primary-to-backup order",
+  );
+  assert.ok(
+    aggregateStreams.every((entry) => !entry.link.includes("starplus-sd")),
+    "a same-ID SD channel must not be mixed into the selected HD channel",
+  );
 
   // If both user-provided playlists fail, the previous known backup remains last.
   const backupContext = makeContext(async (url) => {
