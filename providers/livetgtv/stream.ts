@@ -1,5 +1,5 @@
 import { Stream, ProviderContext } from "../types";
-import { channelId, loadChannelSources, playlistUrl, alternativePlaylistUrl, FALLBACK_PLAYLIST_URL, sourceDrm, Source } from "./playlist";
+import { channelId, loadChannelSources, playlistUrl, alternativePlaylistUrl, HUB_PLAYLIST_URL, FALLBACK_PLAYLIST_URL, sourceDrm, Source } from "./playlist";
 
 function streamType(source: Source, drm: ReturnType<typeof sourceDrm>): string {
   const hint = (source.properties["inputstream.adaptive.manifest_type"] || "").toLowerCase();
@@ -20,8 +20,9 @@ function sourceFingerprint(source: Source, drm: ReturnType<typeof sourceDrm>): s
 
 function sourceLabel(url?: string): string {
   if (url === playlistUrl) return "Primary";
-  if (url === alternativePlaylistUrl) return "Alternative";
-  if (url === FALLBACK_PLAYLIST_URL) return "Backup";
+  if (url === alternativePlaylistUrl) return "Backup 1";
+  if (url === HUB_PLAYLIST_URL) return "Backup 2";
+  if (url === FALLBACK_PLAYLIST_URL) return "Legacy Backup";
   return "Playlist";
 }
 
