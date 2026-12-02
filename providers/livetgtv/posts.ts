@@ -1,5 +1,5 @@
 import { Post, ProviderContext } from "../types";
-import { Channel, channelLink, channels } from "./playlist";
+import { Channel, channelLink, channels } from "./site";
 import { desktopLogoUrl } from "./logo";
 
 function toPost(channel: Channel): Post {
