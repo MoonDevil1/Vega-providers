@@ -1,30 +1,35 @@
 import { Info, ProviderContext } from "../types";
-import { channelId, loadChannels } from "./playlist";
+import { channelId, findChannel, website } from "./playlist";
 import { desktopLogoUrl } from "./logo";
 
 export async function getMeta({
   link,
   providerContext,
+  signal,
 }: {
   link: string;
   providerContext: ProviderContext;
+  signal?: AbortSignal;
 }): Promise<Info> {
   const id = channelId(link);
-  const channel = (await loadChannels(providerContext)).find((item) => item.id === id);
+  const channel = await findChannel(id, providerContext);
   if (!channel) {
-    throw new Error("LiveTGTV channel is no longer present in the current playlist");
+    throw new Error("LiveTGTV: channel is no longer available");
   }
 
+  const groups = channel.groups.length ? channel.groups : ["Live TV"];
   return {
-    title: channel.name,
-    image: desktopLogoUrl(channel.logo, "backdrop"),
-    synopsis: channel.group + " • Live TV" + (channel.requiresDrm ? " • DRM required" : channel.requiresAuthorization ? " • Provider authorization required" : ""),
+    title: channel.title,
+    image: desktopLogoUrl(channel.image, "backdrop"),
+    poster: desktopLogoUrl(channel.image, "poster"),
+    synopsis: "Watch " + channel.title + " live.",
     imdbId: "",
     type: "movie",
-    tags: [channel.group, "Live TV"],
+    tags: ["Live TV", ...groups],
+    webUrl: website,
     linkList: [{
-      title: "Live",
-      directLinks: [{ title: channel.name, link }],
+      title: "Live TV",
+      directLinks: [{ title: "Watch Live", link, type: "movie" }],
     }],
   };
 }
