@@ -42,9 +42,19 @@ export async function getStream({
   if (!sources.length) throw new Error("LiveTGTV: channel is no longer available");
 
   const channel = await findChannel(id, providerContext) || sources[0].channel;
-  const fallbackSources = isDownload
+  const fallbackCandidates = isDownload
     ? []
     : await loadFallbackSources(channel, providerContext, signal);
+  const fallbackSources = fallbackCandidates.filter((source) => {
+    try {
+      if (sourceDrm(source)) return false;
+      return !Object.keys(source.headers).some((name) =>
+        /^(cookie|authorization)$/i.test(name)
+      );
+    } catch {
+      return false;
+    }
+  });
   const allSources = sources.concat(fallbackSources);
   const streams: Stream[] = [];
   const seen = new Set<string>();
