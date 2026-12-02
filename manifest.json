@@ -11,8 +11,8 @@
   {
     "display_name": "LiveTGTV",
     "value": "livetgtv",
-    "version": "1.1.9",
-    "icon": "https://cdn.jsdelivr.net/gh/Zenda-Cross/vega-providers@main/assets/liveTgTv.jpg",
+    "version": "1.2.0",
+    "icon": "https://wsrv.nl/?url=https%3A%2F%2Flivetgtv.lovable.app%2Ffavicon.ico&w=512&h=512&fit=contain&output=png",
     "type": "global",
     "disabled": false
   }
