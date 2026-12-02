@@ -9,21 +9,21 @@ const {
   sourceDrm,
   decodeResponseText,
 } = require("../dist/livetgtv/catalog");
-const { desktopLogoUrl, siteLogoUrl } = require("../dist/livetgtv/logo");
 
 const CHANNELS_API = "https://livetgtv.lovable.app/api/public/channels";
 const PRIMARY = "https://livetgtv.lovable.app/api/public/playlist.m3u";
 const ALTERNATIVE = "https://still-haze-50d5.lindahicks827.workers.dev/playlist.m3u";
 const TG_HUB = "https://tghub.lindahicks827.workers.dev/";
 const BACKUP = "https://hjh-545.pages.dev/";
+const SITE_ICON = "https://wsrv.nl/?url=https%3A%2F%2Flivetgtv.lovable.app%2Ffavicon.ico&w=512&h=512&fit=contain&output=png";
 const cardLogo = (url) => url;
 const backdropLogo = (url) => url;
 const kid = "a".repeat(32);
 const key = "b".repeat(32);
 
 const catalogueFixture = Buffer.from(JSON.stringify({
-  count: 3,
-  categories: ["Entertainment", "Live Sports", "Movies"],
+  count: 4,
+  categories: ["Entertainment", "Live Sports", "Movies", "Sports"],
   channels: [
     {
       id: "jo-1132",
@@ -48,6 +48,12 @@ const catalogueFixture = Buffer.from(JSON.stringify({
       language: "Multi",
       logo: "https://livetgtv.lovable.app/api/public/ls-image/ls-tu08p2",
       tags: ["Multi", "Live Sports"],
+    },
+    {
+      id: "jo-460",
+      name: "Star Sports Select 1 HD",
+      category: "Sports",
+      language: "Hindi",
     },
   ],
 }));
@@ -171,17 +177,18 @@ function httpError(status, body = "") {
     throw new Error("Unexpected request: " + url);
   });
   const all = await getPosts({ filter: "all", page: 1, providerContext: altContext.context });
-  assert.equal(all.length, 3, "the official channel directory must populate the catalogue");
+  assert.equal(all.length, 4, "the official channel directory must populate the catalogue");
   assert.equal(all[0].title, "Star Plus HD");
   assert.equal(all[0].image, cardLogo("https://img.media.jio.com/tvpimages/79/39/301998_1753187047337_l_medium.jpg"));
-  assert.equal(desktopLogoUrl("https://livetgtv.lovable.app/api/public/ls-image/ls-tu08p2").includes("wsrv.nl"), true);
-  assert.equal(desktopLogoUrl(""), siteLogoUrl, "the official TG TV site icon is the missing-logo fallback");
+  assert.match(all[2].image, /^https:\/\/wsrv\.nl\//,
+    "the site's SVG logo endpoint must be converted to PNG for Desktop");
+  assert.equal(all[3].image, SITE_ICON, "the official TG TV site icon is the missing-logo fallback");
   assert.equal(all[0].aspectRatio, 4 / 3);
   assert.equal(all[0].tag, "Entertainment");
 
   const categories = await catalog({ providerContext: altContext.context });
   assert.deepEqual(categories.map((item) => item.title), [
-    "All Channels", "Entertainment", "Live Sports", "Movies",
+    "All Channels", "Entertainment", "Live Sports", "Movies", "Sports",
   ]);
   assert.deepEqual(altContext.calls, [CHANNELS_API],
     "catalogue loading must not depend on unavailable M3U feeds");
@@ -228,7 +235,7 @@ function httpError(status, body = "") {
     providerContext: altContext.context,
     isDownload: true,
   })).length, 1, "ClearKey streams must not be exposed as downloads");
-  assert.ok(!altContext.calls.some((url) => url === CHANNELS_API + "/jo-1132"),
+  assert.ok(!altContext.calls.some((url) => url.startsWith(CHANNELS_API + "/")),
     "the channel JSON detail API must never be used for playback");
 
   // When the primary feed contains a channel, still retain alternative and
