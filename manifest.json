@@ -11,7 +11,7 @@
   {
     "display_name": "LiveTGTV",
     "value": "livetgtv",
-    "version": "1.1.7",
+    "version": "1.1.8",
     "icon": "https://cdn.jsdelivr.net/gh/Zenda-Cross/vega-providers@main/assets/liveTgTv.jpg",
     "type": "global",
     "disabled": false
