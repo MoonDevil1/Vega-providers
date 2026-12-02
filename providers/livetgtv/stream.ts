@@ -55,7 +55,7 @@ function collectServers(config: Awaited<ReturnType<typeof getSitePlayerConfig>>)
       label: "TG TV • " + (backup.label || "Server " + (index + 2)),
       urls: backup.urls,
       cookie: backup.cookie || config.cookie,
-      drm: drm || primaryDrm,
+      drm,
     });
   }
   return servers;
@@ -106,8 +106,8 @@ export async function getStream({
     }
   }
 
-  if (!streams.length) {
-    throw new Error("LiveTGTV: the site's iframe player has no working stream for this channel");
-  }
+  // Download requests may intentionally omit DRM-protected streams.
+  // An empty list is correct in that case; ordinary playback receives at
+  // least one URL because parseSitePlayerResponse validates the site result.
   return streams;
 }
