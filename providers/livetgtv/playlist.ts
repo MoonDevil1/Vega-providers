@@ -52,10 +52,10 @@ type ApiChannel = {
 };
 
 type CacheValue = { time: number; channels: Channel[] };
-let localChannelCache: CacheValue | undefined;
-let localChannelRequest: Promise<Channel[]> | undefined;
-let localFallbackCache: { expiresAt: number; sources: Source[] } | undefined;
-let localFallbackRequest: Promise<Source[]> | undefined;
+const channelCache = new WeakMap<ProviderContext, CacheValue>();
+const channelRequests = new WeakMap<ProviderContext, Promise<Channel[]>>();
+const fallbackCache = new WeakMap<ProviderContext, { expiresAt: number; sources: Source[] }>();
+const fallbackRequests = new WeakMap<ProviderContext, Promise<Source[]>>();
 
 export const channelLink = (id: string): string => channelPrefix + encodeURIComponent(id);
 
@@ -626,21 +626,24 @@ export async function loadFallbackSources(
   providerContext: ProviderContext,
   signal?: AbortSignal,
 ): Promise<Source[]> {
-  if (localFallbackCache && localFallbackCache.expiresAt > Date.now()) {
-    return matchFallbackSources(channel, localFallbackCache.sources);
+  const cached = fallbackCache.get(providerContext);
+  if (cached && cached.expiresAt > Date.now()) {
+    return matchFallbackSources(channel, cached.sources);
   }
-  if (!localFallbackRequest) {
-    localFallbackRequest = loadSources(providerContext, signal, FALLBACK_PLAYLIST_URL)
+  let request = fallbackRequests.get(providerContext);
+  if (!request) {
+    request = loadSources(providerContext, signal, FALLBACK_PLAYLIST_URL)
       .then((sources) => {
-        localFallbackCache = { expiresAt: Date.now() + 60000, sources };
+        fallbackCache.set(providerContext, { expiresAt: Date.now() + 60000, sources });
         return sources;
       })
       .finally(() => {
-        localFallbackRequest = undefined;
+        fallbackRequests.delete(providerContext);
       });
+    fallbackRequests.set(providerContext, request);
   }
   try {
-    return matchFallbackSources(channel, await localFallbackRequest);
+    return matchFallbackSources(channel, await request);
   } catch {
     return [];
   }
@@ -691,10 +694,10 @@ export async function channels(
     // A cache failure should never prevent the provider from loading channels.
   }
 
-  if (!providerContext.kvStore && localChannelCache && Date.now() - localChannelCache.time < 300000) {
-    return localChannelCache.channels;
-  }
-  if (!providerContext.kvStore && localChannelRequest) return localChannelRequest;
+  const memoryCached = channelCache.get(providerContext);
+  if (memoryCached && Date.now() - memoryCached.time < 300000) return memoryCached.channels;
+  const pending = channelRequests.get(providerContext);
+  if (pending) return pending;
 
   const request = (async () => {
     let result: Channel[];
@@ -709,7 +712,7 @@ export async function channels(
     }
 
     const value = { time: Date.now(), channels: result };
-    localChannelCache = value;
+    channelCache.set(providerContext, value);
     try {
       await providerContext.kvStore?.set("channelMetadataV2", value);
     } catch {
@@ -718,10 +721,10 @@ export async function channels(
     return result;
   })();
 
-  if (!providerContext.kvStore) localChannelRequest = request;
+  channelRequests.set(providerContext, request);
   try {
     return await request;
   } finally {
-    if (!providerContext.kvStore) localChannelRequest = undefined;
+    channelRequests.delete(providerContext);
   }
 }
