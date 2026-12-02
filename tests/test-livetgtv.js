@@ -129,7 +129,7 @@ function makeContext(resolver) {
           assert.equal(config.responseType, "arraybuffer");
           assert.equal(config.timeout, 12000);
           assert.ok(config.headers["Cache-Control"].includes("no-cache"));
-          if (url === CHANNELS_API) assert.match(config.headers.Accept, /application\\/json/);
+          if (url === CHANNELS_API) assert.ok(config.headers.Accept.includes("application/json"));
           else assert.match(config.headers.Accept, /mpegURL|mpegurl/);
           return resolver(url);
         },
