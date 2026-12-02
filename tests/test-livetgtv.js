@@ -9,18 +9,65 @@ const {
   sourceDrm,
   decodeResponseText,
 } = require("../dist/livetgtv/catalog");
+const { desktopLogoUrl, siteLogoUrl } = require("../dist/livetgtv/logo");
 
+const CHANNELS_API = "https://livetgtv.lovable.app/api/public/channels";
 const PRIMARY = "https://livetgtv.lovable.app/api/public/playlist.m3u";
 const ALTERNATIVE = "https://still-haze-50d5.lindahicks827.workers.dev/playlist.m3u";
-const BACKUP = "https://hjh-545.pages.dev/";
 const TG_HUB = "https://tghub.lindahicks827.workers.dev/";
-const logoUrl = (url, width, height) =>
-  "https://wsrv.nl/?url=" + encodeURIComponent(url) +
-  "&w=" + width + "&h=" + height + "&fit=contain&bg=grey&cbg=grey&output=png";
-const cardLogo = (url) => logoUrl(url, 400, 300);
-const backdropLogo = (url) => logoUrl(url, 1280, 720);
+const BACKUP = "https://hjh-545.pages.dev/";
+const cardLogo = (url) => url;
+const backdropLogo = (url) => url;
 const kid = "a".repeat(32);
 const key = "b".repeat(32);
+
+const catalogueFixture = Buffer.from(JSON.stringify({
+  count: 3,
+  categories: ["Entertainment", "Live Sports", "Movies"],
+  channels: [
+    {
+      id: "jo-1132",
+      name: "Star Plus HD",
+      category: "Entertainment",
+      language: "Hindi",
+      logo: "https://img.media.jio.com/tvpimages/79/39/301998_1753187047337_l_medium.jpg",
+      tags: ["Hindi", "Entertainment"],
+    },
+    {
+      id: "jo-165",
+      name: "Zee Cinema HD",
+      category: "Movies",
+      language: "Hindi",
+      logo: "https://img.media.jio.com/tvpimages/76/6/300330_1768289569650_l_medium.jpg",
+      tags: ["Hindi", "Movies"],
+    },
+    {
+      id: "ls-tu08p2",
+      name: "SPORTS LIVE Vs SPORTS LIVE",
+      category: "Live Sports",
+      language: "Multi",
+      logo: "https://livetgtv.lovable.app/api/public/ls-image/ls-tu08p2",
+      tags: ["Multi", "Live Sports"],
+    },
+  ],
+}));
+
+const aggregateCatalogueFixture = Buffer.from(JSON.stringify({
+  channels: [
+    {
+      id: "jo-1132",
+      name: "Star Plus HD",
+      category: "Entertainment",
+      logo: "https://img.media.jio.com/tvpimages/79/39/301998_1753187047337_l_medium.jpg",
+    },
+    {
+      id: "jo-1132-sd",
+      name: "Star Plus",
+      category: "Entertainment",
+      logo: "https://img.media.jio.com/tvpimages/79/39/301998_1753187047337_l_medium.jpg",
+    },
+  ],
+}));
 
 const alternativeFixture = String.raw`#EXTM3U
 #EXTINF:-1 tvg-id="1132" tvg-name="Star Plus HD" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare\_images/images/Star\_Plus\_HD.png" group-title="Entertainment", Star Plus HD
@@ -76,6 +123,8 @@ function makeContext(resolver) {
           assert.equal(config.responseType, "arraybuffer");
           assert.equal(config.timeout, 12000);
           assert.ok(config.headers["Cache-Control"].includes("no-cache"));
+          if (url === CHANNELS_API) assert.match(config.headers.Accept, /application\\/json/);
+          else assert.match(config.headers.Accept, /mpegURL|mpegurl/);
           return resolver(url);
         },
       },
@@ -111,26 +160,31 @@ function httpError(status, body = "") {
     clearKeys: { [kid]: key },
   });
 
-  // Primary is currently served as an empty #EXTM3U/502 in some regions.
-  // The provider must reject that response and use the alternative playlist.
+  // The site directory remains healthy while its main M3U endpoint currently returns
+  // an empty 502. Categories and channel artwork must load independently of playback.
   const altContext = makeContext(async (url) => {
+    if (url === CHANNELS_API) return { data: catalogueFixture };
     if (url === PRIMARY) httpError(502, "#EXTM3U\n");
     if (url === ALTERNATIVE) return { data: Buffer.from(alternativeFixture) };
+    if (url === TG_HUB) httpError(530, "error code: 1016");
     if (url === BACKUP) return { data: Buffer.from(backupFixture) };
     throw new Error("Unexpected request: " + url);
   });
   const all = await getPosts({ filter: "all", page: 1, providerContext: altContext.context });
-  assert.equal(all.length, 2, "the first valid playlist must be the channel catalogue");
+  assert.equal(all.length, 3, "the official channel directory must populate the catalogue");
   assert.equal(all[0].title, "Star Plus HD");
-  assert.equal(all[0].image, cardLogo("https://jiotv.catchup.cdn.jio.com/dare_images/images/Star_Plus_HD.png"));
-  assert.match(all[0].image, /&output=png$/);
+  assert.equal(all[0].image, cardLogo("https://img.media.jio.com/tvpimages/79/39/301998_1753187047337_l_medium.jpg"));
+  assert.equal(desktopLogoUrl("https://livetgtv.lovable.app/api/public/ls-image/ls-tu08p2").includes("wsrv.nl"), true);
+  assert.equal(desktopLogoUrl(""), siteLogoUrl, "the official TG TV site icon is the missing-logo fallback");
   assert.equal(all[0].aspectRatio, 4 / 3);
   assert.equal(all[0].tag, "Entertainment");
 
   const categories = await catalog({ providerContext: altContext.context });
   assert.deepEqual(categories.map((item) => item.title), [
-    "All Channels", "Backup", "Entertainment", "Movies",
+    "All Channels", "Entertainment", "Live Sports", "Movies",
   ]);
+  assert.deepEqual(altContext.calls, [CHANNELS_API],
+    "catalogue loading must not depend on unavailable M3U feeds");
   assert.equal((await getPosts({
     filter: "group:Movies",
     providerContext: altContext.context,
@@ -142,20 +196,26 @@ function httpError(status, body = "") {
 
   const meta = await getMeta({ link: all[0].link, providerContext: altContext.context });
   assert.equal(meta.title, "Star Plus HD");
-  assert.equal(meta.image, backdropLogo("https://jiotv.catchup.cdn.jio.com/dare_images/images/Star_Plus_HD.png"));
-  assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Entertainment", "Backup"]);
+  assert.equal(meta.image, backdropLogo("https://img.media.jio.com/tvpimages/79/39/301998_1753187047337_l_medium.jpg"));
+  assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Entertainment"]);
 
+  const callsBeforePlayback = altContext.calls.length;
   const streams = await getStream({
     link: all[0].link,
     type: "movie",
     providerContext: altContext.context,
   });
-  assert.equal(streams.length, 2, "the playlist's multiple source entries must all be returned");
+  assert.ok(altContext.calls.slice(callsBeforePlayback).includes(PRIMARY));
+  assert.ok(altContext.calls.slice(callsBeforePlayback).includes(ALTERNATIVE));
+  assert.ok(altContext.calls.slice(callsBeforePlayback).includes(TG_HUB));
+  assert.ok(!altContext.calls.slice(callsBeforePlayback).includes(CHANNELS_API),
+    "channel playback must resolve from M3U feeds, not the channel JSON API");
+  assert.equal(streams.length, 2, "matching playlist stream entries must all be returned");
   const dash = streams.find((source) => source.type === "mpd");
   const hls = streams.find((source) => source.type === "m3u8");
   assert.ok(dash);
   assert.ok(hls);
-  assert.match(dash.server, /^Alternative/);
+  assert.match(dash.server, /^Backup 1/);
   assert.equal(dash.headers["User-Agent"], "PlayTV/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7");
   assert.match(dash.headers.Cookie, /^__hdnea__=st=1796212835/);
   assert.deepEqual(JSON.parse(JSON.stringify(dash.drm)), {
@@ -168,17 +228,17 @@ function httpError(status, body = "") {
     providerContext: altContext.context,
     isDownload: true,
   })).length, 1, "ClearKey streams must not be exposed as downloads");
-  assert.ok(!altContext.calls.some((url) => url === TG_HUB),
-    "the generic TG Hub API homepage must never be used as a playlist");
-  assert.ok(!altContext.calls.some((url) => url.includes("/api/public/channels")),
-    "the JSON channel API must no longer be the catalogue or playback source");
+  assert.ok(!altContext.calls.some((url) => url === CHANNELS_API + "/jo-1132"),
+    "the channel JSON detail API must never be used for playback");
 
   // When the primary feed contains a channel, still retain alternative and
   // backup stream URLs in strict priority order. Same tvg-id HD/SD variants
   // must remain separate channels and must not leak into the selected stream.
   const aggregateContext = makeContext(async (url) => {
+    if (url === CHANNELS_API) return { data: aggregateCatalogueFixture };
     if (url === PRIMARY) return { data: Buffer.from(primaryFixture) };
     if (url === ALTERNATIVE) return { data: Buffer.from(alternativeFixture) };
+    if (url === TG_HUB) httpError(530, "error code: 1016");
     if (url === BACKUP) return { data: Buffer.from(aggregateBackupFixture) };
     throw new Error("Unexpected request: " + url);
   });
@@ -196,7 +256,7 @@ function httpError(status, body = "") {
     "matching source entries from primary, alternative and backup feeds must all be exposed");
   assert.deepEqual(
     aggregateStreams.map((entry) => entry.server.split(" • ")[0]),
-    ["Primary", "Alternative", "Alternative", "Backup"],
+    ["Primary", "Backup 1", "Backup 1", "Legacy Backup"],
     "playback sources must preserve primary-to-backup order",
   );
   assert.ok(
@@ -206,7 +266,9 @@ function httpError(status, body = "") {
 
   // If both user-provided playlists fail, the previous known backup remains last.
   const backupContext = makeContext(async (url) => {
+    if (url === CHANNELS_API) httpError(502, "{\\\"error\\\":\\\"unavailable\\\"}");
     if (url === PRIMARY || url === ALTERNATIVE) httpError(502, "#EXTM3U\n");
+    if (url === TG_HUB) httpError(530, "error code: 1016");
     if (url === BACKUP) return { data: Buffer.from(backupFixture) };
     throw new Error("Unexpected request: " + url);
   });
@@ -219,22 +281,23 @@ function httpError(status, body = "") {
     providerContext: backupContext.context,
   });
   assert.equal(backupStreams.length, 1);
-  assert.match(backupStreams[0].server, /^Backup/);
+  assert.match(backupStreams[0].server, /^Legacy Backup/);
 
   // A homepage/HTML response and an empty playlist must not be accepted as a feed.
   const unavailableContext = makeContext(async (url) => {
-    if (url === PRIMARY || url === ALTERNATIVE || url === BACKUP) {
+    if (url === CHANNELS_API) httpError(502, "{\\\"error\\\":\\\"unavailable\\\"}");
+    if (url === PRIMARY || url === ALTERNATIVE || url === TG_HUB || url === BACKUP) {
       return { data: Buffer.from("<html><body>not an M3U playlist</body></html>") };
     }
     throw new Error("Unexpected request: " + url);
   });
   await assert.rejects(
     channels(unavailableContext.context),
-    /no usable M3U playlist/,
-    "an empty or HTML response must not create an empty catalogue",
+    /catalogue API and M3U are unavailable/,
+    "the provider must report both sources failing rather than show an empty catalogue",
   );
 
-  console.log("LiveTGTV playlist-first fallback, escaping, logos, categories, headers and ClearKey tests passed.");
+  console.log("LiveTGTV API catalogue, official logos, M3U-only playback, fallback feeds, escaping, headers and ClearKey tests passed.");
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;
