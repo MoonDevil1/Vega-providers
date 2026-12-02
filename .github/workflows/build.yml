@@ -68,7 +68,7 @@ jobs:
         run: node tests/test-multi-stream.js
       - name: Run MultiMovies catalog regression tests
         run: node tests/test-multi-catalog.js
-      - name: Run LiveTGTV playlist regression tests
+      - name: Run LiveTGTV iframe player regression tests
         run: node tests/test-livetgtv.js
       - name: Validate generated JavaScript syntax
         run: |
