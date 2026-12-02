@@ -1,151 +1,143 @@
-import { ProviderContext } from "../types";
+import { ProviderContext, StreamDrm } from "../types";
 
-export const PLAYLIST_URL = "https://livetgtv.lovable.app/api/public/playlist.m3u";
+export const website = "https://livetgtv.lovable.app";
+export const channelsUrl = website + "/api/public/channels";
+export const channelDetailUrl = (id: string) => channelsUrl + "/" + encodeURIComponent(id);
+export const playlistUrl = website + "/api/public/playlist.m3u";
 export const FALLBACK_PLAYLIST_URL = "https://hjh-545.pages.dev/";
+const channelPrefix = "livetgtv://channel/";
 
-export interface LiveChannel {
+export interface Channel {
   id: string;
-  name: string;
-  logo: string;
+  apiId: string;
+  tvgId: string;
+  title: string;
+  image: string;
+  groups: string[];
+}
+
+export interface Source {
+  channel: Channel;
   group: string;
   url: string;
-  type: "m3u8" | "mpd" | "mp4";
   headers: Record<string, string>;
-  description: string;
-  requiresDrm: boolean;
-  requiresAuthorization: boolean;
-  tvgId: string;
-  fallback?: { url: string; type: LiveChannel["type"]; headers: Record<string, string> };
+  properties: Record<string, string>;
+  drm?: StreamDrm;
 }
 
-export interface LivePlaylist {
-  channels: LiveChannel[];
-  epgUrl: string;
-}
-
-type ChannelLogoIndex = {
-  byId: Map<string, string>;
-  byName: Map<string, string>;
+type ApiDrm = {
+  type?: unknown;
+  keyId?: unknown;
+  key?: unknown;
+  clearKeys?: unknown;
+  licenseServer?: unknown;
+  licenseUrl?: unknown;
+  headers?: unknown;
+  multiDrm?: unknown;
+  contentId?: unknown;
+  certificateUrl?: unknown;
+  base64Certificate?: unknown;
 };
+
+type ApiChannel = {
+  id?: unknown;
+  name?: unknown;
+  category?: unknown;
+  group?: unknown;
+  groups?: unknown;
+  logo?: unknown;
+  drm?: unknown;
+  requiresDrm?: unknown;
+  requiresAuthorization?: unknown;
+};
+
+type CacheValue = { time: number; channels: Channel[] };
+let localChannelCache: CacheValue | undefined;
+let localChannelRequest: Promise<Channel[]> | undefined;
+let localFallbackCache: { expiresAt: number; sources: Source[] } | undefined;
+let localFallbackRequest: Promise<Source[]> | undefined;
+
+export const channelLink = (id: string): string => channelPrefix + encodeURIComponent(id);
+
+export function channelId(link: string): string {
+  if (link.startsWith(channelPrefix)) return decodeURIComponent(link.slice(channelPrefix.length));
+  try {
+    const parsed = new URL(link);
+    if (parsed.protocol === "livetgtv:" && parsed.hostname === "channel") {
+      return decodeURIComponent(parsed.pathname.slice(1));
+    }
+  } catch {
+    // Fall through to the provider-specific error.
+  }
+  throw new Error("LiveTGTV: invalid channel link");
+}
+
+function normalizeIdentityName(value: string): string {
+  return value.toLowerCase().trim().replace(/\s+/g, " ");
+}
+
+function normalizeMatchName(value: string): string {
+  return normalizeIdentityName(value)
+    .replace(/\b(?:hd|fhd|uhd|4k)\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function normalizeImage(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const raw = value.trim().replace(/&amp;/gi, "&").split(String.fromCharCode(92) + "_").join("_");
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (raw.startsWith("/")) return website + raw;
+  return "";
+}
 
 export function decodeResponseText(data: unknown): string {
   if (typeof data === "string") return data;
   let bytes: Uint8Array;
-  if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
-  else if (ArrayBuffer.isView(data)) bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  else if (Array.isArray(data)) bytes = Uint8Array.from(data as number[]);
-  else return String(data ?? "");
+  if (data instanceof ArrayBuffer) {
+    bytes = new Uint8Array(data);
+  } else if (ArrayBuffer.isView(data)) {
+    bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  } else if (Array.isArray(data)) {
+    bytes = Uint8Array.from(data as number[]);
+  } else {
+    return String(data ?? "");
+  }
   if (typeof TextDecoder !== "undefined") return new TextDecoder("utf-8").decode(bytes);
   const chunks: string[] = [];
-  for (let i = 0; i < bytes.length; i += 8192) chunks.push(String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 8192))));
-  return decodeURIComponent(escape(chunks.join("")));
+  for (let i = 0; i < bytes.length; i += 8192) {
+    chunks.push(String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 8192))));
+  }
+  try {
+    return decodeURIComponent(escape(chunks.join("")));
+  } catch {
+    return chunks.join("");
+  }
 }
 
 export function parseResponseJson(data: unknown): any {
-  if (data && typeof data === "object" && !ArrayBuffer.isView(data) && !(data instanceof ArrayBuffer)) return data;
+  if (data && typeof data === "object" && !ArrayBuffer.isView(data) && !(data instanceof ArrayBuffer)) {
+    return data;
+  }
   return JSON.parse(decodeResponseText(data));
 }
 
-let channelLogoIndexCache: { expiresAt: number; value: ChannelLogoIndex } | undefined;
-let channelLogoIndexRequest: Promise<ChannelLogoIndex> | undefined;
-let channelListCache: { expiresAt: number; value: LiveChannel[] } | undefined;
-let channelListRequest: Promise<LiveChannel[]> | undefined;
-
-const emptyChannelLogoIndex = (): ChannelLogoIndex => ({
-  byId: new Map<string, string>(),
-  byName: new Map<string, string>(),
-});
-
-async function loadChannelLogoIndex(ctx: ProviderContext): Promise<ChannelLogoIndex> {
-  if (channelLogoIndexCache && channelLogoIndexCache.expiresAt > Date.now()) {
-    return channelLogoIndexCache.value;
-  }
-  if (channelLogoIndexRequest) return channelLogoIndexRequest;
-
-  const request = (async () => {
-    try {
-      const response = await ctx.axios.get("https://livetgtv.lovable.app/api/public/channels", {
-        responseType: "arraybuffer",
-        headers: {
-          Accept: "application/json",
-          "Cache-Control": "no-cache",
-          "User-Agent": "Vega-LiveTGTV/1.0",
-        },
-        timeout: 15000,
-        maxRedirects: 5,
-      });
-      const payload = parseResponseJson(response.data);
-      const records = Array.isArray(payload) ? payload : Array.isArray(payload?.channels) ? payload.channels : [];
-      const index = emptyChannelLogoIndex();
-      for (const record of records) {
-        const logo = typeof record?.logo === "string" ? record.logo.trim() : "";
-        if (!logo) continue;
-        const id = String(record?.id || "").trim().toLowerCase();
-        if (id) index.byId.set(id, logo);
-        const name = normalizeChannelName(String(record?.name || ""));
-        if (!name) continue;
-        if (index.byName.has(name)) index.byName.set(name, "");
-        else index.byName.set(name, logo);
-      }
-      channelLogoIndexCache = { expiresAt: Date.now() + 5 * 60 * 1000, value: index };
-      return index;
-    } catch {
-      const empty = emptyChannelLogoIndex();
-      channelLogoIndexCache = { expiresAt: Date.now() + 30 * 1000, value: empty };
-      return empty;
-    } finally {
-      channelLogoIndexRequest = undefined;
-    }
-  })();
-  channelLogoIndexRequest = request;
-  return request;
-}
-
-function apiLogoForChannel(channel: LiveChannel, index: ChannelLogoIndex): string {
-  const id = channel.id.replace(/^(?:liveid|tvg):/i, "").toLowerCase();
-  const tvgId = String(channel.tvgId || "").trim().toLowerCase();
-  return (tvgId && index.byId.get(tvgId)) ||
-    (id && index.byId.get(id)) ||
-    index.byName.get(normalizeChannelName(channel.name)) ||
-    "";
-}
-
-function attribute(line: string, key: string): string {
-  const match = line.match(new RegExp("(?:^|\\s)" + key + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s,]+))", "i"));
-  return match ? String(match[1] ?? match[2] ?? match[3] ?? "").trim() : "";
-}
-
-function mediaType(rawUrl: string): LiveChannel["type"] | null {
-  try {
-    const parsed = new URL(rawUrl);
-    // LiveTGTV wraps the actual HLS URL in ?url=...&liveid=...&embed=1.
-    // Inspect both the outer URL and its nested source, including URL-encoded sources.
-    const candidates = [rawUrl, parsed.searchParams.get("url") || ""];
-    for (const candidate of candidates) {
-      const value = candidate.toLowerCase();
-      if (/\.m3u8(?:$|[?#&])/.test(value) || /[?&](?:type|format)=m3u8(?:&|$)/.test(value)) return "m3u8";
-      if (/\.mpd(?:$|[?#&])/.test(value) || /[?&](?:type|format)=mpd(?:&|$)/.test(value)) return "mpd";
-      if (/\.(mp4|m4v)(?:$|[?#&])/.test(value)) return "mp4";
-    }
-  } catch {}
-  return null;
-}
-
-function channelIdentity(rawUrl: string, tvgId: string, name: string): string {
-  try {
-    const liveId = new URL(rawUrl).searchParams.get("liveid");
-    if (liveId) return "liveid:" + liveId;
-  } catch {}
-  return tvgId ? "tvg:" + tvgId : "name:" + name;
-}
-
 function setHeader(headers: Record<string, string>, name: string, value: string): void {
-  const rawKey = name.trim();
-  const key = ({ "user-agent": "User-Agent", referer: "Referer", referrer: "Referer", origin: "Origin", cookie: "Cookie", authorization: "Authorization" } as Record<string, string>)[rawKey.toLowerCase()] || rawKey;
-  const content = value.trim();
-  if (!key || !content || key.includes("\r") || key.includes("\n") || content.includes("\r") || content.includes("\n")) return;
+  const rawName = String(name || "").trim();
+  const rawValue = String(value ?? "").trim();
+  const aliases: Record<string, string> = {
+    cookie: "Cookie",
+    origin: "Origin",
+    referer: "Referer",
+    referrer: "Referer",
+    "user-agent": "User-Agent",
+    authorization: "Authorization",
+  };
+  const key = aliases[rawName.toLowerCase()] || rawName;
+  if (!key || /[\r\n]/.test(key + rawValue)) return;
   const existing = Object.keys(headers).find((item) => item.toLowerCase() === key.toLowerCase());
-  headers[existing || key] = content;
+  if (existing) delete headers[existing];
+  if (rawValue) headers[key] = rawValue;
 }
 
 function parseHeaderPayload(raw: string, headers: Record<string, string>): void {
@@ -153,192 +145,583 @@ function parseHeaderPayload(raw: string, headers: Record<string, string>): void 
   if (!value) return;
   try {
     const parsed = JSON.parse(value);
-    const source = parsed && typeof parsed === "object" && parsed.headers && typeof parsed.headers === "object" ? parsed.headers : parsed;
+    const source = parsed && typeof parsed === "object" && parsed.headers && typeof parsed.headers === "object"
+      ? parsed.headers
+      : parsed;
     if (source && typeof source === "object" && !Array.isArray(source)) {
       for (const [key, item] of Object.entries(source)) {
         if (typeof item === "string" || typeof item === "number") setHeader(headers, key, String(item));
       }
       return;
     }
-  } catch {}
+  } catch {
+    // Some M3U providers encode the same headers as query-string pairs.
+  }
   for (const pair of value.split(/[&;]/)) {
     const index = pair.indexOf("=");
     if (index <= 0) continue;
     try {
-      setHeader(headers, decodeURIComponent(pair.slice(0, index).trim()), decodeURIComponent(pair.slice(index + 1).trim()));
-    } catch {}
+      setHeader(
+        headers,
+        decodeURIComponent(pair.slice(0, index).trim()),
+        decodeURIComponent(pair.slice(index + 1).trim()),
+      );
+    } catch {
+      // Ignore malformed optional header pairs.
+    }
   }
 }
 
-function parseEntryHeaders(extras: string[]): Record<string, string> {
-  const headers: Record<string, string> = {};
-  for (const line of extras) {
-    if (/^#EXTHTTP:/i.test(line)) {
-      parseHeaderPayload(line.slice(line.indexOf(":") + 1), headers);
-    } else if (/^#KODIPROP:inputstream\.adaptive\.stream_headers=/i.test(line)) {
-      parseHeaderPayload(line.slice(line.indexOf("=") + 1), headers);
-    } else if (/^#EXTVLCOPT:http-(?:user-agent|referrer|origin|cookie|authorization)=/i.test(line)) {
-      const index = line.indexOf("=");
-      const option = line.slice(0, index).toLowerCase();
-      const name = option.endsWith("user-agent") ? "User-Agent" : option.endsWith("referrer") ? "Referer" : option.endsWith("origin") ? "Origin" : option.endsWith("cookie") ? "Cookie" : "Authorization";
-      setHeader(headers, name, line.slice(index + 1));
+function buildSourceUrl(rawUrl: string, headers: Record<string, string>): string {
+  const pipe = rawUrl.indexOf("|");
+  const url = (pipe < 0 ? rawUrl : rawUrl.slice(0, pipe)).trim();
+  if (pipe >= 0) parseHeaderPayload(rawUrl.slice(pipe + 1), headers);
+
+  // DASH segment requests do not inherit query strings from the MPD URL.
+  // Preserve Jio's signed token as a cookie for the media requests.
+  const signed = url.match(/^https?:\/\/([^/?#]+)[^?#]*\?([^#]*)/i);
+  if (signed && /(?:^|\.)cdn\.jio\.com$/i.test(signed[1])) {
+    const token = new URLSearchParams(signed[2]).get("__hdnea__");
+    if (token) {
+      const cookieKey = Object.keys(headers).find((key) => key.toLowerCase() === "cookie");
+      const cookies = cookieKey ? headers[cookieKey] : "";
+      if (!/(?:^|;\s*)__hdnea__=/.test(cookies)) {
+        setHeader(headers, "Cookie", (cookies ? cookies + "; " : "") + "__hdnea__=" + token);
+      }
     }
   }
-  return headers;
+  return url;
 }
 
-export function parsePlaylistDocument(source: string): LivePlaylist {
-  const channels: LiveChannel[] = [];
-  let current: { info: string; extras: string[]; url?: string } | null = null;
-  const normalized = String(source || "").replace(/^\uFEFF/, "");
-  const lines = normalized.split(/\r?\n/);
-  const header = lines.find((line) => /^#EXTM3U\b/i.test(line.trim())) || "";
-  const epgUrl = attribute(header, "url-tvg") || attribute(header, "x-tvg-url");
+function normalizeDrm(value: unknown): StreamDrm | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const drm = value as ApiDrm;
+  const kind = typeof drm.type === "string" ? drm.type.trim().toLowerCase() : "";
+  if (!kind) return undefined;
 
-  const finish = () => {
-    if (!current || !current.url) {
-      current = null;
-      return;
+  if (kind === "clearkey" || kind === "org.w3.clearkey") {
+    const clearKeys: Record<string, string> = {};
+    if (drm.clearKeys && typeof drm.clearKeys === "object" && !Array.isArray(drm.clearKeys)) {
+      for (const [kid, key] of Object.entries(drm.clearKeys as Record<string, unknown>)) {
+        if (/^[a-f\d]{32}$/i.test(kid) && /^[a-f\d]{32}$/i.test(String(key))) {
+          clearKeys[kid.toLowerCase()] = String(key).toLowerCase();
+        }
+      }
+    } else if (typeof drm.keyId === "string" && typeof drm.key === "string" &&
+      /^[a-f\d]{32}$/i.test(drm.keyId) && /^[a-f\d]{32}$/i.test(drm.key)) {
+      clearKeys[drm.keyId.toLowerCase()] = drm.key.toLowerCase();
     }
-    const type = mediaType(current.url);
-    if (!type) {
-      current = null;
-      return;
-    }
-    const comma = current.info.indexOf(",");
-    const displayTitle = comma >= 0 ? current.info.slice(comma + 1).trim() : "";
-    const name = attribute(current.info, "tvg-name") || displayTitle;
-    if (!name) {
-      current = null;
-      return;
-    }
+    return Object.keys(clearKeys).length ? { type: "clearkey", clearKeys } : undefined;
+  }
 
-    const headers = parseEntryHeaders(current.extras);
-    const tvgId = attribute(current.info, "tvg-id");
-    const group = attribute(current.info, "group-title") || "Other";
-    const logo = attribute(current.info, "tvg-logo");
-    const id = channelIdentity(current.url, tvgId, name);
-    const requiresDrm = current.extras.some((line) => /^#KODIPROP:.*(?:license_(?:type|key)|drm)/i.test(line));
-    const requiresAuthorization = current.extras.some((line) => /cookie|authorization/i.test(line)) ||
-      Object.keys(headers).some((key) => /^(cookie|authorization)$/i.test(key));
+  if (["widevine", "playready", "fairplay"].includes(kind)) {
+    const licenseServer = typeof drm.licenseServer === "string"
+      ? drm.licenseServer
+      : typeof drm.licenseUrl === "string" ? drm.licenseUrl : "";
+    if (!licenseServer) return undefined;
+    const headers: Record<string, string> = {};
+    if (drm.headers && typeof drm.headers === "object" && !Array.isArray(drm.headers)) {
+      for (const [key, item] of Object.entries(drm.headers as Record<string, unknown>)) {
+        if (typeof item === "string") setHeader(headers, key, item);
+      }
+    }
+    return {
+      type: kind as StreamDrm["type"],
+      licenseServer,
+      ...(Object.keys(headers).length ? { headers } : {}),
+      ...(drm.multiDrm === true ? { multiDrm: true } : {}),
+      ...(typeof drm.contentId === "string" ? { contentId: drm.contentId } : {}),
+      ...(typeof drm.certificateUrl === "string" ? { certificateUrl: drm.certificateUrl } : {}),
+      ...(drm.base64Certificate === true ? { base64Certificate: true } : {}),
+    };
+  }
+  return undefined;
+}
 
-    channels.push({ id, name, logo, group, url: current.url, type, headers, description: name, requiresDrm, requiresAuthorization, tvgId });
-    current = null;
+function applyDrmProperties(value: unknown, properties: Record<string, string>): void {
+  if (value == null) return;
+  if (typeof value !== "object" || Array.isArray(value)) {
+    properties["inputstream.adaptive.license_type"] = "invalid";
+    return;
+  }
+  const drm = value as ApiDrm;
+  const kind = typeof drm.type === "string" ? drm.type.trim() : "";
+  properties["inputstream.adaptive.license_type"] = kind || "invalid";
+  if (drm.clearKeys && typeof drm.clearKeys === "object" && !Array.isArray(drm.clearKeys)) {
+    properties["inputstream.adaptive.license_key"] = Object.entries(drm.clearKeys as Record<string, unknown>)
+      .map(([kid, key]) => String(kid) + ":" + String(key))
+      .join(",");
+  } else if (drm.keyId !== undefined || drm.key !== undefined) {
+    properties["inputstream.adaptive.license_key"] = String(drm.keyId ?? "") + ":" + String(drm.key ?? "");
+  } else {
+    properties["inputstream.adaptive.license_key"] = "";
+  }
+}
+
+function extractLiveId(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.searchParams.get("liveid") || "";
+  } catch {
+    return "";
+  }
+}
+
+function channelIdentity(rawId: string, title: string): string {
+  const cleanId = rawId.trim();
+  const slug = normalizeIdentityName(title);
+  return (cleanId || "name") + ":" + slug;
+}
+
+function parseAttributes(line: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  const expression = /([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]+))/g;
+  let match: RegExpExecArray | null;
+  while ((match = expression.exec(line))) {
+    values[match[1].toLowerCase()] = String(match[2] ?? match[3] ?? match[4] ?? "").trim();
+  }
+  return values;
+}
+
+function findUnquotedComma(value: string): number {
+  let quote = "";
+  for (let index = 0; index < value.length; index++) {
+    const character = value[index];
+    if ((character === '"' || character === "'") && (!quote || quote === character)) {
+      quote = quote ? "" : character;
+    } else if (character === "," && !quote) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+function makeChannel(id: string, apiId: string, tvgId: string, title: string, image: string, group: string): Channel {
+  return { id, apiId, tvgId, title, image, groups: [group || "Other"] };
+}
+
+export function parseChannelsApi(data: unknown): Channel[] {
+  const payload = parseResponseJson(data) as { channels?: unknown[] } | unknown[];
+  const records = Array.isArray(payload)
+    ? payload
+    : payload && Array.isArray((payload as { channels?: unknown[] }).channels)
+      ? (payload as { channels: unknown[] }).channels
+      : [];
+  const merged = new Map<string, Channel>();
+
+  for (const item of records) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as ApiChannel;
+    const rawId = typeof record.id === "string" || typeof record.id === "number" ? String(record.id).trim() : "";
+    const title = typeof record.name === "string" ? record.name.trim() : "";
+    if (!rawId || !title) continue;
+
+    const rawGroups = Array.isArray(record.groups)
+      ? record.groups.filter((group): group is string => typeof group === "string" && !!group.trim())
+      : [];
+    const group = typeof record.category === "string" && record.category.trim()
+      ? record.category.trim()
+      : typeof record.group === "string" && record.group.trim() ? record.group.trim() : rawGroups[0] || "Other";
+    const id = channelIdentity(rawId, title);
+    const image = normalizeImage(record.logo);
+    const existing = merged.get(id);
+    if (existing) {
+      const groups = rawGroups.length ? rawGroups : [group];
+      for (const itemGroup of groups) {
+        if (!existing.groups.includes(itemGroup.trim())) existing.groups.push(itemGroup.trim());
+      }
+      if (!existing.image && image) existing.image = image;
+    } else {
+      const channel = makeChannel(id, rawId, rawId, title, image, group);
+      for (const itemGroup of rawGroups) {
+        if (itemGroup.trim() && !channel.groups.includes(itemGroup.trim())) channel.groups.push(itemGroup.trim());
+      }
+      merged.set(id, channel);
+    }
+  }
+
+  if (!merged.size) throw new Error("LiveTGTV: channels API returned no valid channels");
+  return Array.from(merged.values());
+}
+
+export function parseChannelDetail(id: string, data: unknown): Source[] {
+  const payload = parseResponseJson(data) as {
+    name?: unknown;
+    category?: unknown;
+    logo?: unknown;
+    sources?: unknown[];
+    drm?: unknown;
+    headers?: unknown;
+  };
+  if (!payload || !Array.isArray(payload.sources)) {
+    throw new Error("LiveTGTV: invalid channel detail response");
+  }
+
+  const fallbackTitle = id.slice(id.indexOf(":") + 1) || id;
+  const title = typeof payload.name === "string" && payload.name.trim() ? payload.name.trim() : fallbackTitle;
+  const group = typeof payload.category === "string" && payload.category.trim() ? payload.category.trim() : "Live TV";
+  const apiId = getChannelApiId(id);
+  const channel: Channel = {
+    id,
+    apiId,
+    tvgId: apiId,
+    title,
+    image: normalizeImage(payload.logo),
+    groups: [group],
   };
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    if (/^#EXTINF:/i.test(line)) {
-      finish();
-      current = { info: line, extras: [] };
-    } else if (current && line.startsWith("#")) {
-      current.extras.push(line);
-    } else if (current && /^https?:\/\//i.test(line)) {
-      current.url = line;
-      finish();
+  const baseHeaders: Record<string, string> = {};
+  if (payload.headers && typeof payload.headers === "object" && !Array.isArray(payload.headers)) {
+    for (const [key, value] of Object.entries(payload.headers as Record<string, unknown>)) {
+      if (typeof value === "string") setHeader(baseHeaders, key, value);
     }
   }
-  finish();
-  return { channels, epgUrl };
+
+  const baseProperties: Record<string, string> = {};
+  applyDrmProperties(payload.drm, baseProperties);
+  const baseDrm = normalizeDrm(payload.drm);
+  const sources: Source[] = [];
+
+  for (const item of payload.sources) {
+    let rawUrl = "";
+    let sourceDrmValue: unknown = payload.drm;
+    const headers = { ...baseHeaders };
+    const properties = { ...baseProperties };
+
+    if (typeof item === "string") {
+      rawUrl = item.trim();
+    } else if (item && typeof item === "object") {
+      const entry = item as { url?: unknown; headers?: unknown; drm?: unknown };
+      if (typeof entry.url === "string") rawUrl = entry.url.trim();
+      if (entry.headers && typeof entry.headers === "object" && !Array.isArray(entry.headers)) {
+        for (const [key, value] of Object.entries(entry.headers as Record<string, unknown>)) {
+          if (typeof value === "string") setHeader(headers, key, value);
+        }
+      }
+      if ("drm" in entry) {
+        sourceDrmValue = entry.drm;
+        delete properties["inputstream.adaptive.license_type"];
+        delete properties["inputstream.adaptive.license_key"];
+        applyDrmProperties(entry.drm, properties);
+      }
+    }
+
+    if (!/^https?:\/\//i.test(rawUrl.split("|")[0].trim())) continue;
+    const url = buildSourceUrl(rawUrl, headers);
+    const drm = sourceDrmValue === payload.drm ? baseDrm : normalizeDrm(sourceDrmValue);
+    if (sourceDrmValue != null && !drm) {
+      properties["inputstream.adaptive.license_type"] = "invalid";
+    }
+    sources.push({ channel, group, url, headers, properties, ...(drm ? { drm } : {}) });
+  }
+
+  return sources;
 }
 
-export function parsePlaylist(source: string): LiveChannel[] {
-  return parsePlaylistDocument(source).channels;
+export function parsePlaylist(text: string): Source[] {
+  const normalized = String(text || "").replace(/^\uFEFF/, "");
+  if (!normalized.trimStart().startsWith("#EXTM3U")) {
+    throw new Error("LiveTGTV: invalid M3U playlist response");
+  }
+
+  const sources: Source[] = [];
+  let current: {
+    info: string;
+    attributes: Record<string, string>;
+    properties: Record<string, string>;
+    headers: Record<string, string>;
+  } | undefined;
+
+  const finish = (rawUrl: string) => {
+    if (!current) return;
+    const title = current.attributes["tvg-name"] ||
+      (findUnquotedComma(current.info) >= 0
+        ? current.info.slice(findUnquotedComma(current.info) + 1).trim()
+        : "");
+    if (!title || !/^https?:\/\//i.test(rawUrl.split("|")[0].trim())) {
+      current = undefined;
+      return;
+    }
+
+    const tvgId = current.attributes["tvg-id"] || "";
+    const liveId = extractLiveId(rawUrl);
+    const apiId = tvgId || liveId;
+    const id = channelIdentity(apiId, title);
+    const group = current.attributes["group-title"] || "Other";
+    const channel = makeChannel(
+      id,
+      apiId,
+      tvgId,
+      title,
+      normalizeImage(current.attributes["tvg-logo"]),
+      group,
+    );
+    const url = buildSourceUrl(rawUrl, current.headers);
+    sources.push({
+      channel,
+      group,
+      url,
+      headers: { ...current.headers },
+      properties: { ...current.properties },
+    });
+    current = undefined;
+  };
+
+  for (const rawLine of normalized.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    if (/^#EXTINF:/i.test(line)) {
+      current = {
+        info: line,
+        attributes: parseAttributes(line),
+        properties: {},
+        headers: {},
+      };
+    } else if (current && /^#KODIPROP:/i.test(line)) {
+      const value = line.slice(line.indexOf(":") + 1);
+      const equal = value.indexOf("=");
+      if (equal > 0) current.properties[value.slice(0, equal).trim()] = value.slice(equal + 1).trim();
+    } else if (current && /^#EXTHTTP:/i.test(line)) {
+      parseHeaderPayload(line.slice(line.indexOf(":") + 1), current.headers);
+    } else if (current && /^#EXTVLCOPT:/i.test(line)) {
+      const value = line.slice(line.indexOf(":") + 1);
+      const equal = value.indexOf("=");
+      const key = equal < 0 ? value : value.slice(0, equal);
+      const content = equal < 0 ? "" : value.slice(equal + 1);
+      if (key === "http-extra-headers") {
+        for (const headerLine of content.split(/\\r\\n|\\n|\r\n|\n/)) {
+          const separator = headerLine.indexOf(":");
+          if (separator > 0) setHeader(current.headers, headerLine.slice(0, separator), headerLine.slice(separator + 1));
+        }
+      } else if (["http-user-agent", "http-referrer", "http-cookie", "http-origin", "http-authorization"].includes(key)) {
+        const headerName = key.slice(5);
+        setHeader(current.headers, headerName, content);
+      }
+    } else if (current && /^https?:\/\//i.test(line)) {
+      finish(line);
+    }
+  }
+
+  if (!sources.length) throw new Error("LiveTGTV: M3U playlist contains no channel sources");
+  return sources;
 }
 
-export async function loadPlaylist(ctx: ProviderContext): Promise<LivePlaylist> {
-  const response = await ctx.axios.get(PLAYLIST_URL, {
+async function requestBuffer(
+  url: string,
+  providerContext: ProviderContext,
+  signal?: AbortSignal,
+  refresh = false,
+): Promise<unknown> {
+  const requestUrl = refresh
+    ? url + (url.includes("?") ? "&" : "?") + "_vega_refresh=" + Date.now()
+    : url;
+  const response = await providerContext.axios.get(requestUrl, {
     responseType: "arraybuffer",
     headers: {
-      Accept: "audio/x-mpegurl, application/x-mpegURL, text/plain, */*",
+      ...providerContext.commonHeaders,
+      Accept: "application/json, audio/x-mpegurl, application/x-mpegURL, text/plain, */*",
       "Cache-Control": "no-cache",
+      Pragma: "no-cache",
       "User-Agent": "Vega-LiveTGTV/1.0",
     },
     timeout: 30000,
     maxRedirects: 5,
+    ...(signal ? { signal } : {}),
   });
-  const source = decodeResponseText(response.data).replace(/^\uFEFF/, "");
-  if (!source.trimStart().startsWith("#EXTM3U")) throw new Error("LiveTGTV did not return a valid M3U playlist");
-  const playlist = parsePlaylistDocument(source);
-  if (!playlist.channels.length) throw new Error("LiveTGTV playlist contains no supported channel streams");
-  return playlist;
+  return response.data;
 }
 
-function normalizeChannelName(value: string): string {
-  return value.toLowerCase().replace(/\b(?:hd|fhd|uhd|4k)\b/g, "").replace(/[^a-z0-9]/g, "");
+export async function loadSources(
+  providerContext: ProviderContext,
+  signal?: AbortSignal,
+  url = playlistUrl,
+): Promise<Source[]> {
+  const text = decodeResponseText(await requestBuffer(url, providerContext, signal, true));
+  return parsePlaylist(text);
 }
 
-function matchFallback(primary: LiveChannel, backups: LiveChannel[]): LiveChannel | undefined {
-  const unused = backups;
-  const byTvgId = primary.tvgId && unused.filter((item) => item.tvgId && item.tvgId.toLowerCase() === primary.tvgId.toLowerCase());
-  if (byTvgId?.length === 1) return byTvgId[0];
-  const name = normalizeChannelName(primary.name);
-  const byName = name ? unused.filter((item) => normalizeChannelName(item.name) === name) : [];
-  if (byName.length === 1) return byName[0];
-  const byLogo = primary.logo ? unused.filter((item) => item.logo && item.logo === primary.logo) : [];
-  return byLogo.length === 1 ? byLogo[0] : undefined;
+function mergePlaylistChannels(sources: Source[]): Channel[] {
+  const merged = new Map<string, Channel>();
+  for (const source of sources) {
+    const existing = merged.get(source.channel.id);
+    if (existing) {
+      if (!existing.groups.includes(source.group)) existing.groups.push(source.group);
+      if (!existing.image && source.channel.image) existing.image = source.channel.image;
+    } else {
+      merged.set(source.channel.id, {
+        ...source.channel,
+        groups: [...source.channel.groups],
+      });
+    }
+  }
+  return Array.from(merged.values());
 }
 
-export async function loadChannels(ctx: ProviderContext): Promise<LiveChannel[]> {
-  if (channelListCache && channelListCache.expiresAt > Date.now()) return channelListCache.value;
-  if (channelListRequest) return channelListRequest;
+export function getChannelApiId(id: string): string {
+  const firstColon = id.indexOf(":");
+  if (firstColon < 0) return id.startsWith("name:") ? "" : id;
+  const prefix = id.slice(0, firstColon);
+  const rest = id.slice(firstColon + 1);
+  if (prefix === "liveid" || prefix === "tvg") {
+    return rest.includes(":") ? rest.slice(0, rest.indexOf(":")) : rest;
+  }
+  if (prefix === "name") return "";
+  return prefix;
+}
+
+export function channelMatchesId(channel: Channel, id: string): boolean {
+  if (channel.id === id) return true;
+  const rawId = getChannelApiId(id);
+  if (rawId && (channel.apiId === rawId || channel.tvgId === rawId)) return true;
+  if (id.startsWith("name:")) {
+    const name = id.slice(5);
+    return normalizeIdentityName(channel.title) === normalizeIdentityName(name);
+  }
+  return false;
+}
+
+export async function findChannel(id: string, providerContext: ProviderContext): Promise<Channel | undefined> {
+  return (await channels(providerContext)).find((channel) => channelMatchesId(channel, id));
+}
+
+export async function loadChannelSources(
+  id: string,
+  providerContext: ProviderContext,
+  signal?: AbortSignal,
+): Promise<Source[]> {
+  const apiId = getChannelApiId(id);
+  let detailError: unknown;
+  let missingFromDetail = false;
+
+  if (apiId) {
+    try {
+      const data = await requestBuffer(channelDetailUrl(apiId), providerContext, signal, true);
+      const sources = parseChannelDetail(id, data);
+      if (sources.length) return sources;
+      missingFromDetail = true;
+    } catch (error) {
+      const status = error && typeof error === "object" && "response" in error
+        ? (error as { response?: { status?: number } }).response?.status
+        : undefined;
+      if (status === 404) missingFromDetail = true;
+      detailError = error;
+    }
+  }
+
+  try {
+    const matched = (await loadSources(providerContext, signal)).filter((source) =>
+      source.channel.id === id || (!!apiId && source.channel.apiId === apiId),
+    );
+    if (matched.length) return matched;
+    throw new Error("LiveTGTV: channel is no longer available");
+  } catch (error) {
+    if (missingFromDetail) throw new Error("LiveTGTV: channel is no longer available");
+    throw detailError || error;
+  }
+}
+
+export async function loadFallbackSources(
+  channel: Channel,
+  providerContext: ProviderContext,
+  signal?: AbortSignal,
+): Promise<Source[]> {
+  if (localFallbackCache && localFallbackCache.expiresAt > Date.now()) {
+    return matchFallbackSources(channel, localFallbackCache.sources);
+  }
+  if (!localFallbackRequest) {
+    localFallbackRequest = loadSources(providerContext, signal, FALLBACK_PLAYLIST_URL)
+      .then((sources) => {
+        localFallbackCache = { expiresAt: Date.now() + 60000, sources };
+        return sources;
+      })
+      .finally(() => {
+        localFallbackRequest = undefined;
+      });
+  }
+  try {
+    return matchFallbackSources(channel, await localFallbackRequest);
+  } catch {
+    return [];
+  }
+}
+
+function matchFallbackSources(channel: Channel, sources: Source[]): Source[] {
+  const byId = channel.apiId
+    ? sources.filter((source) => source.channel.apiId && source.channel.apiId === channel.apiId)
+    : [];
+  if (byId.length) return byId;
+  const targetName = normalizeMatchName(channel.title);
+  if (!targetName) return [];
+  const matches = sources.filter((source) => normalizeMatchName(source.channel.title) === targetName);
+  return matches;
+}
+
+export function sourceDrm(source: Source): StreamDrm | undefined {
+  if (source.drm) return source.drm;
+  const kind = source.properties["inputstream.adaptive.license_type"];
+  const license = source.properties["inputstream.adaptive.license_key"];
+  if (!kind && !license) return undefined;
+
+  const normalizedKind = (kind || "").toLowerCase();
+  if (normalizedKind !== "clearkey" && normalizedKind !== "org.w3.clearkey") {
+    throw new Error("LiveTGTV: unsupported DRM configuration");
+  }
+
+  const clearKeys: Record<string, string> = {};
+  for (const pair of (license || "").split(",")) {
+    const match = pair.trim().match(/^([a-f\d]{32}):([a-f\d]{32})$/i);
+    if (!match) throw new Error("LiveTGTV: invalid ClearKey configuration");
+    clearKeys[match[1].toLowerCase()] = match[2].toLowerCase();
+  }
+  if (!Object.keys(clearKeys).length) throw new Error("LiveTGTV: invalid ClearKey configuration");
+  return { type: "clearkey", clearKeys };
+}
+
+export async function channels(
+  providerContext: ProviderContext,
+  signal?: AbortSignal,
+): Promise<Channel[]> {
+  try {
+    const cached = await providerContext.kvStore?.get<CacheValue>("channelMetadataV2");
+    if (cached && Array.isArray(cached.channels) && Date.now() - cached.time < 300000) {
+      return cached.channels;
+    }
+  } catch {
+    // A cache failure should never prevent the provider from loading channels.
+  }
+
+  if (!providerContext.kvStore && localChannelCache && Date.now() - localChannelCache.time < 300000) {
+    return localChannelCache.channels;
+  }
+  if (!providerContext.kvStore && localChannelRequest) return localChannelRequest;
 
   const request = (async () => {
-    const primary = await loadPlaylist(ctx);
-    let backups: LiveChannel[] = [];
+    let result: Channel[];
     try {
-      const response = await ctx.axios.get(FALLBACK_PLAYLIST_URL, {
-        responseType: "arraybuffer",
-        headers: {
-          Accept: "audio/x-mpegurl, application/x-mpegURL, text/plain, */*",
-          "Cache-Control": "no-cache",
-          "User-Agent": "Vega-LiveTGTV/1.0",
-        },
-        timeout: 20000,
-        maxRedirects: 5,
-      });
-      const source = decodeResponseText(response.data).replace(/^\uFEFF/, "");
-      if (source.trimStart().startsWith("#EXTM3U")) backups = parsePlaylistDocument(source).channels;
-    } catch {
-      // The primary playlist remains usable when the optional backup is offline.
+      result = parseChannelsApi(await requestBuffer(channelsUrl, providerContext, signal));
+    } catch (apiError) {
+      try {
+        result = mergePlaylistChannels(await loadSources(providerContext, signal));
+      } catch {
+        throw apiError;
+      }
     }
-  
-    // LiveTGTV's channel API is authoritative for logos. M3U tvg-logo values
-    // may be absent or stale; playback URLs still come exclusively from M3U.
-    const logoIndex = await loadChannelLogoIndex(ctx);
-  
-    return primary.channels.map((channel) => {
-      const backup = matchFallback(channel, backups);
-      const apiLogo = apiLogoForChannel(channel, logoIndex);
-      return {
-        ...channel,
-        logo: apiLogo || channel.logo || backup?.logo || "",
-        ...(!backup || backup.requiresDrm || backup.requiresAuthorization
-          ? {}
-          : { fallback: { url: backup.url, type: backup.type, headers: backup.headers } }),
-      };
-    });
-  })().then((channels) => {
-    channelListCache = { expiresAt: Date.now() + 60 * 1000, value: channels };
-    return channels;
-  }).finally(() => {
-    channelListRequest = undefined;
-  });
-  channelListRequest = request;
-  return request;
-}
 
-export function channelLink(id: string): string {
-  return "livetgtv://channel/" + encodeURIComponent(id);
-}
+    const value = { time: Date.now(), channels: result };
+    localChannelCache = value;
+    try {
+      await providerContext.kvStore?.set("channelMetadataV2", value);
+    } catch {
+      // Metadata remains usable even when persistent storage is unavailable.
+    }
+    return result;
+  })();
 
-export function channelId(link: string): string {
+  if (!providerContext.kvStore) localChannelRequest = request;
   try {
-    const parsed = new URL(link);
-    if (parsed.protocol !== "livetgtv:" || parsed.hostname !== "channel") return "";
-    return decodeURIComponent(parsed.pathname.slice(1));
-  } catch {
-    return "";
+    return await request;
+  } finally {
+    if (!providerContext.kvStore) localChannelRequest = undefined;
   }
 }
