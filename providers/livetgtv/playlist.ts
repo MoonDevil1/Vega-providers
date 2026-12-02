@@ -326,7 +326,7 @@ export function parseChannelsApi(data: unknown): Channel[] {
     const image = normalizeImage(record.logo);
     const existing = merged.get(id);
     if (existing) {
-      const groups = rawGroups.length ? rawGroups : [group];
+      const groups = rawGroups.concat([group]);
       for (const itemGroup of groups) {
         if (!existing.groups.includes(itemGroup.trim())) existing.groups.push(itemGroup.trim());
       }
@@ -445,7 +445,8 @@ export function parsePlaylist(text: string): Source[] {
 
     const tvgId = current.attributes["tvg-id"] || "";
     const liveId = extractLiveId(rawUrl);
-    const apiId = tvgId || liveId;
+    // The wrapped LiveTGTV ID is the stream API ID; tvg-id is EPG identity.
+    const apiId = liveId || tvgId;
     const id = channelIdentity(apiId, title);
     const group = current.attributes["group-title"] || "Other";
     const channel = makeChannel(
