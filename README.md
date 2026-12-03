@@ -16,7 +16,7 @@ Community providers for Vega. This repository currently publishes MultiMovies an
 - Uses the public playlist endpoint at https://livetgtv.lovable.app/api/public/playlist.m3u as the only channel catalogue and stream source.
 - Parses the full 1,200+ entry extended M3U playlist, including tvg-id, tvg-name, tvg-logo, and group-title.
 - Groups exact same-name channel records into one channel tile while retaining each unique provider URL as a selectable Vega server, including records that use different tvg-id values.
-- Builds category and language filters from the current playlist rather than relying on a partial hard-coded category list.
+- Keeps Vega Desktop's no-argument category and language filters aligned with every current playlist group, with live playlist discovery when a provider context is available.
 - Preserves per-channel HTTP user-agent and cookie metadata from EXT-VLCOPT and EXTHTTP tags.
 - Preserves HLS and DASH/MPD types and playlist-supplied ClearKey metadata for Vega's existing player.
 - Uses playlist categories for catalogue filters and local search; it does not call LiveTGTV channel APIs or watch-page resolvers.
