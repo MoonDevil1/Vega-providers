@@ -522,7 +522,7 @@ export async function cineverseExtractor(
     }
   } else {
     const results = await Promise.allSettled(servers.map(async (server) => {
-      if (/\/proxy\.php(?:\?|$)/i.test(server.url)) {
+      if (server.url.startsWith(HUB + "/proxy.php")) {
         const proxy = await resolveProxyPage(server, axios, headers, signal);
         return proxy ? [{
           server: server.name,
