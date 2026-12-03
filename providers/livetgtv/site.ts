@@ -440,7 +440,9 @@ export function getSiteStreamDrm(
  * Vega's native player accepts URL tokens and HTTP headers, so preserve the
  * token on the manifest URL and provide it as a Cookie for native request paths.
  */
-export function signedPlayerUrl(url: string, cookie?: string): string {
-  if (!cookie || url.includes("allinonereborn")) return url;
-  return url.split("?")[0] + "?" + cookie;
+export function signedPlayerUrl(url: string, _cookie?: string): string {
+  // The site API returns already-signed source URLs. Replacing their query
+  // string with a separate CDN cookie strips the signed token and causes 403.
+  // Keep the URL intact; when present, the cookie is passed as an HTTP header.
+  return url;
 }

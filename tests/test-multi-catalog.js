@@ -10,6 +10,20 @@ const listingPage =
   '<a class="poster-art" href="/movie/sample-title"><img src="/poster.jpg" alt="Sample Title"></a>' +
   '<div class="poster-caption"><a href="/movie/sample-title">Sample Title</a></div>' +
   '</article>';
+const lazyListingPage =
+  '<article class="poster-card">' +
+  '<a class="poster-art" href="/movie/lazy-poster"><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" data-original="/poster-original.jpg" alt="Lazy Poster"></a>' +
+  '<div class="poster-caption"><a href="/movie/lazy-poster">Lazy Poster</a></div>' +
+  '</article>' +
+  '<article class="poster-card">' +
+  '<a class="poster-art" href="/movie/srcset-poster"><picture><source data-srcset="/poster-small.jpg 300w, /poster-large.jpg 900w"><img src="/placeholder.jpg" alt="Srcset Poster"></picture></a>' +
+  '<div class="poster-caption"><a href="/movie/srcset-poster">Srcset Poster</a></div>' +
+  '</article>' +
+  '<article class="poster-card">' +
+  '<a class="poster-art" href="/movie/background-poster"><div class="poster-artwork" style="background-image: url(\'/poster-background.jpg\')"></div></a>' +
+  '<div class="poster-caption"><a href="/movie/background-poster">Background Poster</a></div>' +
+  '</article>';
+
 const episodesPage =
   '<div class="recent-episode-grid">' +
   '<a class="episode-preview" href="/series/sample-show/season/1/episode/2">' +
@@ -17,6 +31,7 @@ const episodesPage =
   '<h3>Sample Show</h3><p>Episode Two</p></a></div>';
 
 const requests = [];
+let activeListingPage = listingPage;
 const providerContext = {
   cheerio,
   axios: {
@@ -40,7 +55,7 @@ const providerContext = {
       }
       requests.push(new URL(url));
       if (new URL(url).pathname === "/episodes") return { data: episodesPage, status: 200 };
-      return { data: listingPage, status: 200 };
+      return { data: activeListingPage, status: 200 };
     },
   },
 };
@@ -95,6 +110,17 @@ const providerContext = {
       assert.equal(requests[0].searchParams.get("top"), "1");
     }
   }
+
+  activeListingPage = lazyListingPage;
+  const lazyPosts = await getPosts({ filter: "latest-movies", page: 1, providerContext });
+  assert.equal(lazyPosts.length, 3, "all homepage card layouts should be parsed");
+  assert.equal(lazyPosts[0].image, "https://catalog.example.test/poster-original.jpg",
+    "data-original must win over a transparent lazy-load placeholder in src");
+  assert.equal(lazyPosts[1].image, "https://catalog.example.test/poster-large.jpg",
+    "the highest-resolution source srcset candidate should be selected");
+  assert.equal(lazyPosts[2].image, "https://catalog.example.test/poster-background.jpg",
+    "CSS background-image artwork should be extracted when a card has no img element");
+  activeListingPage = listingPage;
 
   requests.length = 0;
   const latestEpisodes = await getPosts({ filter: "episodes", page: 1, providerContext });
