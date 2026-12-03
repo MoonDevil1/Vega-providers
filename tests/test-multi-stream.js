@@ -260,6 +260,35 @@ async function main() {
   assert.ok(liveProxyStreams.some((stream) => stream.link === liveProxyMedia && stream.type === "m3u8"),
     "active playerFrame proxy redirects must be resolved into native HLS streams");
 
+  // Live Panchayat episode pages expose the active Cineverse embed through
+  // #mainPlayerIframe[src], not a data-url server button. This was the missing
+  // discovery path that caused getStream() to return [] before extraction.
+  const panchayatEpisodeUrl = "https://m1.multimovies.courses/series/panchayat-5749/season/1/episode/1";
+  const panchayatEmbedUrl = "https://rozgarlelo.modiplay.xyz/embed/tmdb/tv?id=101352&s=1&e=1";
+  const panchayatMediaUrl = "https://cdn.example.test/panchayat/s01e01/master.m3u8";
+  const panchayatPage = '<div id="mainPlayerIframe" src="' + panchayatEmbedUrl + '" data-platform="cineverse"></div>';
+  const panchayatEmbed = '<div class="srv-item" data-url="https://mirror.example.test/panchayat"></div>';
+  const panchayatMirror = '<script>var source="' + panchayatMediaUrl + '";</script>';
+  const panchayatContext = {
+    axios: {
+      async get(url) {
+        if (url === panchayatEpisodeUrl) return { data: panchayatPage, status: 200, headers: {} };
+        if (url === panchayatEmbedUrl) return { data: panchayatEmbed, status: 200, headers: {} };
+        if (url === "https://mirror.example.test/panchayat") return { data: panchayatMirror, status: 200, headers: {} };
+        throw new Error("Unexpected Panchayat URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const panchayatStreams = await getStream({
+    link: panchayatEpisodeUrl,
+    type: "tv",
+    signal: new AbortController().signal,
+    providerContext: panchayatContext,
+  });
+  assert.ok(panchayatStreams.some((stream) => stream.link === panchayatMediaUrl && stream.type === "m3u8"),
+    "Panchayat active #mainPlayerIframe src must be discovered and resolved");
+
   // The current StreamHG mirror packs its JWPlayer source object. Vega must
   // decode the packed config, prefer hls4, and resolve relative HLS URLs.
   const packedMoviePageUrl = "https://m1.multimovies.courses/movie/avengers-endgame-encore";
