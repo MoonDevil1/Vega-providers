@@ -29,7 +29,11 @@ async function getAvailableGroups(params?: CatalogParams): Promise<string[]> {
   if (!params?.providerContext) return fallbackCategories;
   try {
     const items = await channels(params.providerContext, params.signal);
-    const groups = Array.from(new Set(items.flatMap((item) => item.groups)))
+    const groupNames: string[] = [];
+    for (const item of items) {
+      for (const group of item.groups) groupNames.push(group);
+    }
+    const groups = Array.from(new Set(groupNames))
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b));
     return groups.length ? groups : fallbackCategories;
