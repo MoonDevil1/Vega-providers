@@ -185,7 +185,7 @@ export async function channels(
     const value = { time: Date.now(), channels: result };
     channelCache.set(providerContext, value);
     try {
-      await providerContext.kvStore?.set("channelMetadataV5", value);
+      await providerContext.kvStore?.set("channelMetadataV6", value);
     } catch {
       // The in-memory catalogue remains usable.
     }
