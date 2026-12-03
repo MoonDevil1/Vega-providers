@@ -1,5 +1,5 @@
 import { Info, ProviderContext } from "../types";
-import { channelId, findChannel, website } from "./site";
+import { channelId, findChannel } from "./playlist";
 import { desktopLogoUrl } from "./logo";
 
 export async function getMeta({
@@ -12,7 +12,7 @@ export async function getMeta({
   signal?: AbortSignal;
 }): Promise<Info> {
   const id = channelId(link);
-  const channel = await findChannel(id, providerContext);
+  const channel = await findChannel(id, providerContext, signal);
   if (!channel) {
     throw new Error("LiveTGTV: channel is no longer available");
   }
@@ -25,8 +25,7 @@ export async function getMeta({
     synopsis: "Watch " + channel.title + " live.",
     imdbId: "",
     type: "movie",
-    tags: Array.from(new Set(["Live TV", ...groups, ...(channel.language ? [channel.language] : [])])),
-    webUrl: website,
+    tags: Array.from(new Set(["Live TV", ...groups])),
     linkList: [{
       title: "Live TV",
       directLinks: [{ title: "Watch Live", link, type: "movie" }],
