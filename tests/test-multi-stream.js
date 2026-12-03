@@ -232,6 +232,34 @@ async function main() {
     "modern Cineverse StreamHG mirror must resolve to its playable HLS URL",
   );
 
+  // Current MultiMovies Cineverse pages expose an active playerFrame proxy
+  // alongside .srv-item third-party links. Resolve the proxy directly because
+  // its redirect may be the only response containing the native HLS URL.
+  const liveProxyEmbedUrl = "https://rozgarlelo.modiplay.xyz/embed/tmdb/movie?id=656908";
+  const liveProxyMedia = "https://cdn.example.test/ramayana/master.m3u8";
+  const liveProxyPage = '<iframe id="playerFrame" src="/proxy.php?p=vidrift&c=656908%3Amovie%3A0%3A0&title=Ramayana&noredirect=1" data-platform="vidrift" data-code="656908:movie:0:0"></iframe>' +
+    '<div class="srv-item" data-url="https://vsembed.com/gofkk" data-platform="vsembed" data-code="gofkk" data-pname="VidShared"></div>';
+  const liveProxyContext = {
+    axios: {
+      async get(url) {
+        if (url === episodeUrl) return { data: '<button data-url="' + liveProxyEmbedUrl + '"><span class="server-name">Cineverse</span></button>', status: 200, headers: {} };
+        if (url === liveProxyEmbedUrl) return { data: liveProxyPage, status: 200, headers: {} };
+        if (url.includes("/proxy.php?p=vidrift&")) return { data: "", status: 302, headers: { location: liveProxyMedia } };
+        if (url === "https://vsembed.com/gofkk") return { data: "<html><body>Loading video</body></html>", status: 200, headers: {} };
+        throw new Error("Unexpected live proxy test URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const liveProxyStreams = await getStream({
+    link: episodeUrl,
+    type: "movie",
+    signal: new AbortController().signal,
+    providerContext: liveProxyContext,
+  });
+  assert.ok(liveProxyStreams.some((stream) => stream.link === liveProxyMedia && stream.type === "m3u8"),
+    "active playerFrame proxy redirects must be resolved into native HLS streams");
+
   // The current StreamHG mirror packs its JWPlayer source object. Vega must
   // decode the packed config, prefer hls4, and resolve relative HLS URLs.
   const packedMoviePageUrl = "https://m1.multimovies.courses/movie/avengers-endgame-encore";
