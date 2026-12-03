@@ -136,22 +136,20 @@ const providerContext = {
   activeListingPage = tmdbMovieListingPage;
   const tmdbMovies = await getPosts({ filter: "latest-movies", page: 1, providerContext });
   assert.equal(tmdbMovies.length, 1);
-  const moviePosterUrl = new URL(tmdbMovies[0].image);
-  assert.equal(moviePosterUrl.hostname, "wsrv.nl", "TMDB movie posters should use the desktop-compatible image relay");
-  assert.equal(moviePosterUrl.searchParams.get("url"), "https://image.tmdb.org/t/p/w500/movie-poster.jpg");
-  assert.equal(moviePosterUrl.searchParams.get("output"), "jpg");
+  assert.equal(tmdbMovies[0].image, "https://image.tmdb.org/t/p/w500/movie-poster.jpg",
+    "keep TMDB URLs native so Vega Desktop can generate its own thumbnail srcset");
 
   activeListingPage = tmdbSeriesListingPage;
   const tmdbSeries = await getPosts({ filter: "latest-series", page: 1, providerContext });
   assert.equal(tmdbSeries.length, 1);
-  assert.equal(new URL(tmdbSeries[0].image).searchParams.get("url"), "https://image.tmdb.org/t/p/w500/series-poster.jpg",
-    "series shelf posters must use the same relay");
+  assert.equal(tmdbSeries[0].image, "https://image.tmdb.org/t/p/w500/series-poster.jpg",
+    "series shelf posters must retain native TMDB image URLs");
 
   activeListingPage = tmdbMovieListingPage;
   const tmdbSearchResults = await getSearchPosts({ searchQuery: "tmdb movie", page: 1, providerContext });
   assert.equal(tmdbSearchResults.length, 1);
-  assert.equal(new URL(tmdbSearchResults[0].image).searchParams.get("url"), "https://image.tmdb.org/t/p/w500/movie-poster.jpg",
-    "search-result posters must use the same relay");
+  assert.equal(tmdbSearchResults[0].image, "https://image.tmdb.org/t/p/w500/movie-poster.jpg",
+    "search-result posters must retain native TMDB image URLs");
 
   activeListingPage = heroListingPage;
   const heroPosts = await getPosts({ filter: "featured", page: 1, providerContext });

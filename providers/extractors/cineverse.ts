@@ -156,13 +156,19 @@ async function resolveProxyPage(
   axios: any,
   headers: Record<string, string>,
   signal?: AbortSignal,
-): Promise<{ url: string; subtitles?: NonNullable<Stream["subtitles"]> } | null> {
-  const proxyUrl =
-    HUB + "/proxy.php?p=" + encodeURIComponent(server.platform) +
-    "&c=" + encodeURIComponent(server.code) +
-    "&title=" + encodeURIComponent("") +
-    "&site_ref=" + encodeURIComponent(REFERER_HUB) +
-    "&noredirect=1";
+): Promise<{ url: string; type?: string; subtitles?: NonNullable<Stream["subtitles"]> } | null> {
+  let proxyUrl = server.url && /\/proxy\.php(?:\?|$)/i.test(server.url)
+    ? server.url
+    : HUB + "/proxy.php?p=" + encodeURIComponent(server.platform) +
+      "&c=" + encodeURIComponent(server.code) +
+      "&title=" + encodeURIComponent("") +
+      "&site_ref=" + encodeURIComponent(REFERER_HUB) +
+      "&noredirect=1";
+  try {
+    const parsed = new URL(proxyUrl);
+    if (!parsed.searchParams.get("site_ref")) parsed.searchParams.set("site_ref", REFERER_HUB);
+    proxyUrl = parsed.toString();
+  } catch {}
 
   console.log("[cineverse] proxy " + server.platform + " (" + server.code + ")");
 
@@ -185,11 +191,16 @@ async function resolveProxyPage(
 
   if (resp.status >= 300 && resp.status < 400) {
     const loc = (resp.headers && (resp.headers.location || resp.headers["Location"])) || "";
-    if (loc && /\.m3u8/i.test(loc)) return { url: loc };
+    if (loc && /\.(?:m3u8|mpd|mp4|m4v)(?:[?#]|$)/i.test(loc)) {
+      let resolved = loc;
+      try { resolved = new URL(loc, proxyUrl).toString(); } catch {}
+      const type = /\.mpd(?:[?#]|$)/i.test(resolved) ? "mpd" : /\.(?:mp4|m4v)(?:[?#]|$)/i.test(resolved) ? "mp4" : "m3u8";
+      return { url: resolved, type };
+    }
     return null;
   }
 
-  const m3u8 = extractM3u8(html);
+  const m3u8 = extractM3u8(html, proxyUrl);
   if (!m3u8) {
     console.log("[cineverse] " + server.platform + " -> no m3u8");
     return null;
@@ -240,6 +251,13 @@ function parseModernServers(html: string, cheerio: any): ServerItem[] {
   for (const tag of tags) {
     add(getAttr(tag, "data-url"), getAttr(tag, "data-platform"),
       getAttr(tag, "data-code"), getAttr(tag, "data-pname"));
+  }
+  // The active player is often a proxy.php iframe, while .srv-item entries
+  // expose only third-party embed URLs. Include its actual proxy route too.
+  const playerFrame = html.match(/<[^>]*\bid\s*=\s*["']playerFrame["'][^>]*>/i);
+  if (playerFrame) {
+    add(getAttr(playerFrame[0], "src"), getAttr(playerFrame[0], "data-platform"),
+      getAttr(playerFrame[0], "data-code"), "Active player");
   }
   return out;
 }
@@ -503,7 +521,19 @@ export async function cineverseExtractor(
       streamLinks.push({ server: "Cineverse " + servers[i].name, link: result.value.url, type: "m3u8", headers: playbackHeaders, ...(mirrorSubtitles.length ? { subtitles: mirrorSubtitles } : {}) });
     }
   } else {
-    const results = await Promise.allSettled(servers.map((server) => resolveModernMirror(server, axios, headers, signal, _cheerio, _providerContext)));
+    const results = await Promise.allSettled(servers.map(async (server) => {
+      if (server.url.startsWith(HUB + "/proxy.php")) {
+        const proxy = await resolveProxyPage(server, axios, headers, signal);
+        return proxy ? [{
+          server: server.name,
+          link: proxy.url,
+          type: proxy.type || "m3u8",
+          headers: buildPlaybackHeaders(),
+          ...(proxy.subtitles?.length ? { subtitles: proxy.subtitles } : {}),
+        }] : [];
+      }
+      return resolveModernMirror(server, axios, headers, signal, _cheerio, _providerContext);
+    }));
     const seen = new Set<string>();
     for (const result of results) {
       if (result.status !== "fulfilled") continue;
