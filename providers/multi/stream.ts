@@ -163,14 +163,14 @@ function parseServersRegex(html: string): ServerEntry[] {
   // with id="mainPlayerIframe" and a src URL, not as a server-chip button.
   // Capture only this explicit active-player node; arbitrary iframe URLs are
   // not assumed to be playable media.
-  const activePlayerRe = /<(?:div|iframe)\\b(?=[^>]*\\bid\\s*=\\s*["'](?:mainPlayerIframe|playerFrame)["'])([^>]*)>/gi;
+  const activePlayerRe = /<(?:div|iframe)\b(?=[^>]*\bid\s*=\s*["'](?:mainPlayerIframe|playerFrame)["'])([^>]*)>/gi;
   let activeMatch: RegExpExecArray | null;
   while ((activeMatch = activePlayerRe.exec(html)) !== null) {
     const attrs = activeMatch[1] || "";
-    const url = attrs.match(/\\b(?:src|data-src)\\s*=\\s*(["'])(.*?)\\1/i)?.[2] || "";
+    const url = attrs.match(/\b(?:src|data-src)\s*=\s*(["'])(.*?)\1/i)?.[2] || "";
     if (!url) continue;
-    const id = attrs.match(/\\bid\\s*=\\s*(["'])(.*?)\\1/i)?.[2] || "mainPlayerIframe";
-    const name = attrs.match(/\\bdata-platform\\s*=\\s*(["'])(.*?)\\1/i)?.[2] || "Cineverse";
+    const id = attrs.match(/\bid\s*=\s*(["'])(.*?)\1/i)?.[2] || "mainPlayerIframe";
+    const name = attrs.match(/\bdata-platform\s*=\s*(["'])(.*?)\1/i)?.[2] || "Cineverse";
     out.push({ id, name, url: url.replace(/&amp;/g, "&"), index: 0 });
   }
   return out;
