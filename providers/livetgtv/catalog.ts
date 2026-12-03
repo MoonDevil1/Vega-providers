@@ -1,37 +1,43 @@
 import { Catalog } from "../types";
 import {
   channels,
-  parseChannelsApi,
-  decodeSiteResponseNode,
-  parseSitePlayerResponse,
-  signedPlayerUrl,
-  website,
-} from "./site";
+  channelsByCategory,
+  channelsByLanguage,
+  findChannel,
+  parsePlaylist,
+  playlistUrl,
+} from "./playlist";
 
-// Vega invokes catalog and genres without providerContext. Keep these as
-// static V1 filters; channel records are fetched from the official site API
-// only when posts or search are requested.
-export const catalog: Catalog[] = [
-  { title: "All Channels", filter: "all" },
-  ...[
-    "Animation", "Auto", "Business", "Comedy", "Cooking", "Culture",
-    "Documentary", "Education", "Entertainment", "General", "Infotainment",
-    "Kids", "Legislative", "Lifestyle", "Live Sports", "Movies", "Music",
-    "News", "Other", "Religious", "Science", "Sports", "Weather",
-  ].map((title) => ({ title, filter: "group:" + encodeURIComponent(title) })),
+const categories = [
+  "Entertainment", "Infotainment", "English", "Marathi", "Movies", "Telugu",
+  "News", "Devotional", "Malayalam", "Music", "Business News", "Gujarati",
+  "Sports", "Tamil", "Assamese", "Bhojpuri", "Odia", "Urdu", "Punjabi",
+  "Nepali", "French", "Educational", "LIVE SPORTS | STREAMX", "Unknown",
 ];
 
-export const genres: Catalog[] = [
-  "Assamese", "Bengali", "Bhojpuri", "English", "Gujarati", "Hindi",
-  "Kannada", "Malayalam", "Marathi", "Multi", "Odia", "Punjabi",
-  "Tamil", "Telugu", "Urdu",
-].map((title) => ({ title, filter: "language:" + encodeURIComponent(title) }));
+const languages = [
+  "Assamese", "Bhojpuri", "English", "French", "Gujarati", "Malayalam",
+  "Marathi", "Nepali", "Odia", "Punjabi", "Tamil", "Telugu", "Urdu",
+];
+
+export const catalog: Catalog[] = [
+  { title: "All Channels", filter: "all" },
+  ...categories.map((title) => ({
+    title,
+    filter: "group:" + encodeURIComponent(title),
+  })),
+];
+
+export const genres: Catalog[] = languages.map((title) => ({
+  title,
+  filter: "language:" + encodeURIComponent(title),
+}));
 
 export {
   channels,
-  parseChannelsApi,
-  decodeSiteResponseNode,
-  parseSitePlayerResponse,
-  signedPlayerUrl,
-  website,
+  channelsByCategory,
+  channelsByLanguage,
+  findChannel,
+  parsePlaylist,
+  playlistUrl,
 };
