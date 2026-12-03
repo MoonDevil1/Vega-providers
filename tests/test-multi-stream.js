@@ -267,14 +267,15 @@ async function main() {
   const panchayatEmbedUrl = "https://rozgarlelo.modiplay.xyz/embed/tmdb/tv?id=101352&s=1&e=1";
   const panchayatMediaUrl = "https://cdn.example.test/panchayat/s01e01/master.m3u8";
   const panchayatPage = '<div id="mainPlayerIframe" src="' + panchayatEmbedUrl + '" data-platform="cineverse"></div>';
-  const panchayatEmbed = '<div class="srv-item" data-url="https://mirror.example.test/panchayat"></div>';
+  const panchayatMirrorUrl = "https://hanerix.com/e/panchayat";
+  const panchayatEmbed = '<div class="srv-item" data-url="' + panchayatMirrorUrl + '" data-platform="streamhg" data-code="panchayat" data-pname="StreamHG"></div>';
   const panchayatMirror = '<script>var source="' + panchayatMediaUrl + '";</script>';
   const panchayatContext = {
     axios: {
       async get(url) {
         if (url === panchayatEpisodeUrl) return { data: panchayatPage, status: 200, headers: {} };
         if (url === panchayatEmbedUrl) return { data: panchayatEmbed, status: 200, headers: {} };
-        if (url === "https://mirror.example.test/panchayat") return { data: panchayatMirror, status: 200, headers: {} };
+        if (url === panchayatMirrorUrl) return { data: panchayatMirror, status: 200, headers: {} };
         throw new Error("Unexpected Panchayat URL: " + url);
       },
     },
