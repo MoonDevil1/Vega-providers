@@ -107,6 +107,9 @@ function parseServersCheerio(html: string, cheerio: any): ServerEntry[] {
     ".server-grid button[data-url]",
     "[data-url][data-server-index]",
     "button[data-url]",
+    "#mainPlayerIframe[src]",
+    "#mainPlayerIframe[data-src]",
+    "#playerFrame[src]",
   ];
 
   // Collect all matching selectors; do not stop at the first active-server subset.
@@ -117,13 +120,15 @@ function parseServersCheerio(html: string, cheerio: any): ServerEntry[] {
       nodes.each(function (this: any, _i: number, el: any) {
         try {
           const $el = $(el);
-          const url = String($el.attr("data-url") || "").trim();
+          const url = String(
+            $el.attr("data-url") || $el.attr("src") || $el.attr("data-src") || ""
+          ).trim();
           if (!url) return;
           const id = String($el.attr("data-id") || "");
           const index = parseInt(String($el.attr("data-server-index") || "0"), 10) || 0;
           let name = "";
           try { name = String($el.find(".server-name").text() || "").trim(); } catch {}
-          if (!name) name = id || "Server";
+          if (!name) name = id || (String($el.attr("id") || "").toLowerCase().includes("player") ? "Cineverse" : "Server");
           out.push({ id, name, url, index });
         } catch {}
       });
@@ -153,6 +158,20 @@ function parseServersRegex(html: string): ServerEntry[] {
       url,
       index: idxM ? parseInt(idxM[1], 10) || 0 : 0,
     });
+  }
+  // Current episode pages mount their selected server as a div/iframe
+  // with id="mainPlayerIframe" and a src URL, not as a server-chip button.
+  // Capture only this explicit active-player node; arbitrary iframe URLs are
+  // not assumed to be playable media.
+  const activePlayerRe = /<(?:div|iframe)\b(?=[^>]*\bid\s*=\s*["'](?:mainPlayerIframe|playerFrame)["'])([^>]*)>/gi;
+  let activeMatch: RegExpExecArray | null;
+  while ((activeMatch = activePlayerRe.exec(html)) !== null) {
+    const attrs = activeMatch[1] || "";
+    const url = attrs.match(/\b(?:src|data-src)\s*=\s*(["'])(.*?)\1/i)?.[2] || "";
+    if (!url) continue;
+    const id = attrs.match(/\bid\s*=\s*(["'])(.*?)\1/i)?.[2] || "mainPlayerIframe";
+    const name = attrs.match(/\bdata-platform\s*=\s*(["'])(.*?)\1/i)?.[2] || "Cineverse";
+    out.push({ id, name, url: url.replace(/&amp;/g, "&"), index: 0 });
   }
   return out;
 }
