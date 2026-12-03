@@ -112,5 +112,6 @@ jobs:
           **LiveTGTV ${LIVETGTV_VERSION}**
           - Preserves signed stream manifest URLs returned by the LiveTGTV site.
           - Keeps separately supplied CDN cookies in request headers instead of overwriting signed URL query parameters.
+          - For Sony MAX HD's site-owned HLS relay, forwards the official embed Referer and Origin to desktop manifest and segment requests.
 
           Both provider bundles are generated and regression-tested by this workflow."

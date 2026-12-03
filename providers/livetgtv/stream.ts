@@ -23,15 +23,29 @@ function streamType(url: string, drm?: StreamDrm): string {
   return drm ? "mpd" : "m3u8";
 }
 
-function makeHeaders(channelApiId: string, cookie?: string): Record<string, string> | undefined {
-  // Public V1 API sources are already signed and should be requested directly.
-  // Avoid forcing Vega's HLS player through its custom-header proxy unless the
-  // iframe explicitly provides a cookie required for manifest/segment requests.
-  if (!cookie) return undefined;
+function isSiteProxyUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.origin === website && url.pathname === "/api/public/v2/proxy";
+  } catch {
+    return false;
+  }
+}
+
+function makeHeaders(
+  channelApiId: string,
+  url: string,
+  cookie?: string,
+): Record<string, string> | undefined {
+  // Sony MAX HD is served through TG TV's own HLS relay. Vega Desktop fetches
+  // that relay through its local media proxy, outside the site's embed page,
+  // so forward the embed's page context for the manifest and rewritten segments.
+  // Direct signed CDN URLs stay header-free unless TG TV supplies a cookie.
+  if (!cookie && !isSiteProxyUrl(url)) return undefined;
   return {
     Referer: website + "/embed/" + encodeURIComponent(channelApiId),
     Origin: website,
-    Cookie: cookie,
+    ...(cookie ? { Cookie: cookie } : {}),
   };
 }
 
@@ -91,7 +105,7 @@ export async function getStream({
       const url = signedPlayerUrl(rawUrl, server.cookie);
       const drm = server.drm;
       if (isDownload && drm) continue;
-      const headers = makeHeaders(apiId, server.cookie);
+      const headers = makeHeaders(apiId, url, server.cookie);
       const fingerprint = JSON.stringify([url, headers || null, drm || null]);
       if (seen.has(fingerprint)) continue;
       seen.add(fingerprint);

@@ -345,8 +345,14 @@ function responseForPlayer(url, config) {
   assert.equal(sonyStreams[1].type, "m3u8");
   assert.equal(sonyStreams[1].link, website + sonyBackup,
     "Sony MAX HD backup proxy URL must also be absolute");
-  assert.equal(sonyStreams[0].headers, undefined,
-    "the site's relative proxy URL is same-origin and already carries its source/referrer parameters");
+  const expectedSonyHeaders = {
+    Referer: website + "/embed/sl-sony-max-hd",
+    Origin: website,
+  };
+  assert.deepEqual(sonyStreams[0].headers, expectedSonyHeaders,
+    "Sony's site-owned relay must receive the same embed context as the official iframe");
+  assert.deepEqual(sonyStreams[1].headers, expectedSonyHeaders,
+    "the backup site-owned relay must also retain the embed request context");
 
   const downloadStreams = await getStream({
     link: posts[0].link,
