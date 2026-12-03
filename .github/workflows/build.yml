@@ -68,7 +68,7 @@ jobs:
         run: node tests/test-multi-stream.js
       - name: Run MultiMovies catalog regression tests
         run: node tests/test-multi-catalog.js
-      - name: Run LiveTGTV iframe player regression tests
+      - name: Run LiveTGTV M3U playlist regression tests
         run: node tests/test-livetgtv.js
       - name: Validate generated JavaScript syntax
         run: |
@@ -95,23 +95,24 @@ jobs:
         run: |
           MULTI_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'multi').version")"
           LIVETGTV_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'livetgtv').version")"
-          TAG="vega-providers-multi-${MULTI_VERSION}-livetgtv-${LIVETGTV_VERSION}"
+          TAG="vega-providers-multi-$MULTI_VERSION-livetgtv-$LIVETGTV_VERSION"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists."
             exit 0
           fi
           gh release create "$TAG" \
             --target "$(git rev-parse HEAD)" \
-            --title "MultiMovies ${MULTI_VERSION} + LiveTGTV ${LIVETGTV_VERSION}" \
+            --title "MultiMovies $MULTI_VERSION + LiveTGTV $LIVETGTV_VERSION" \
             --notes "## Provider updates
 
-          **MultiMovies ${MULTI_VERSION}**
+          **MultiMovies $MULTI_VERSION**
           - Fixes missing home-feed posters caused by lazy-loaded image placeholders.
           - Supports data-original, responsive srcset/picture sources, and CSS background posters.
 
-          **LiveTGTV ${LIVETGTV_VERSION}**
-          - Preserves signed stream manifest URLs returned by the LiveTGTV site.
-          - Keeps separately supplied CDN cookies in request headers instead of overwriting signed URL query parameters.
-          - For Sony MAX HD's site-owned HLS relay, forwards the official embed Referer and Origin to desktop manifest and segment requests.
+          **LiveTGTV $LIVETGTV_VERSION**
+          - Uses the public extended M3U playlist as the only channel and stream source.
+          - Preserves channel logos, categories, HLS/DASH types, per-channel user-agent/cookie headers, and playlist-provided ClearKey metadata.
+          - Refreshes stream metadata from the playlist at playback time to avoid stale signed URLs and cookies.
+          - Removes the site channel API and watch-page resolver dependency.
 
           Both provider bundles are generated and regression-tested by this workflow."
