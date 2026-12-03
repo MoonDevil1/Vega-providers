@@ -23,16 +23,16 @@ function streamType(url: string, drm?: StreamDrm): string {
   return drm ? "mpd" : "m3u8";
 }
 
-function makeHeaders(channelApiId: string, cookie?: string): Record<string, string> {
-  const headers: Record<string, string> = {
+function makeHeaders(channelApiId: string, cookie?: string): Record<string, string> | undefined {
+  // Public V1 API sources are already signed and should be requested directly.
+  // Avoid forcing Vega's HLS player through its custom-header proxy unless the
+  // iframe explicitly provides a cookie required for manifest/segment requests.
+  if (!cookie) return undefined;
+  return {
     Referer: website + "/embed/" + encodeURIComponent(channelApiId),
     Origin: website,
+    Cookie: cookie,
   };
-  // TG TV's iframe appends this token to every manifest and segment URL.
-  // Supplying it as a Cookie also lets native request engines authenticate
-  // segment requests after they resolve relative URLs from the manifest.
-  if (cookie) headers.Cookie = cookie;
-  return headers;
 }
 
 function collectServers(config: Awaited<ReturnType<typeof getSitePlayerConfig>>): StreamServer[] {
@@ -92,14 +92,14 @@ export async function getStream({
       const drm = server.drm;
       if (isDownload && drm) continue;
       const headers = makeHeaders(apiId, server.cookie);
-      const fingerprint = JSON.stringify([url, headers, drm || null]);
+      const fingerprint = JSON.stringify([url, headers || null, drm || null]);
       if (seen.has(fingerprint)) continue;
       seen.add(fingerprint);
       streams.push({
         server: server.label + " • " + streamType(url, drm).toUpperCase(),
         link: url,
         type: streamType(url, drm),
-        headers,
+        ...(headers ? { headers } : {}),
         ...(drm ? { drm } : {}),
       });
     }
