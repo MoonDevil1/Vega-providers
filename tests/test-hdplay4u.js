@@ -17,9 +17,9 @@ const seasons = {
 };
 function page(streamToken = "pa!~sealed-token", withSkips = true) {
   return "<html><head><meta property='og:image' content='https://image.tmdb.org/t/p/original/poster.jpg'></head><body>" +
-    "<script>window.__PA_PLAY__ = " + JSON.stringify({ item: { id: 191, tmdb_id: 101352, imdb_id: "tt12004706", show_title: "Panchayat", title: "Panchayat S05 - EP01 Ghaayal Sher", overview: "Show overview", duration_sec: 2220, runtime_minutes: 37, is_series: true, season: 5, episode: 1, poster: "https://image.tmdb.org/t/p/original/poster.jpg", video_url: streamToken }, streams: [{ id: 2474, episode_id: 2579, m3u8_url: streamToken, languages: [{ code: "hi", name: "Hindi" }], qualities: [{ slug: "720p", label: "720p" }] }] }) + ";</script>" +
+    "<script>window.__PA_PLAY__ = " + JSON.stringify({ item: { id: 191, tmdb_id: 101352, imdb_id: "tt12004706", show_title: "Panchayat", title: "Panchayat S05 - EP01 Ghaayal Sher", overview: "Show overview", duration_sec: 2220, runtime_minutes: 37, is_series: true, season: 5, episode: 1, poster: "https://image.tmdb.org/t/p/original/poster.jpg", video_url: streamToken }, streams: [{ id: 2474, m3u8_url: streamToken, languages: [{ code: "hi", name: "Hindi" }], qualities: [{ slug: "720p", label: "720p" }] }] }) + ";</script>" +
     "<script>window.__PA_SERIES__ = " + JSON.stringify({ key: "tt12004706", slug: "tt12004706", imdb_id: "tt12004706", id: 191, tmdb_id: 101352, title: "Panchayat", root: "/series", path_style: "series", season: 5, episode: 1, seasons }) + ";</script>" +
-    (withSkips ? "<script>window.__PA_SKIP__ = " + JSON.stringify({ items: [{ type: "credits", start: 2142.34, end: null }] }) + ";</script>" : "") +
+    "<script>window.__PA_SKIP__ = " + JSON.stringify({ url: "/api/skip.php?e=2579", items: withSkips ? [{ type: "credits", start: 2142.34, end: null }] : [] }) + ";</script>" +
     "<video><track src='/captions/en.vtt' kind='subtitles' srclang='en' label='English'></video></body></html>";
 }
 const home = '<article class="poster-card" data-title="Panchayat"><a class="poster-link" href="/series/tt12004706"><img src="https://image.tmdb.org/t/p/w342/poster.jpg" alt="Panchayat"></a></article>';
