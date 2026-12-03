@@ -64,9 +64,10 @@ function parseTracks(html: string, pageUrl: string): TextTracks {
     let uri = "";
     try {
       const candidate = new URL(src, pageUrl);
-      if (candidate.protocol === "http:" || candidate.protocol === "https:") uri = candidate.toString();
+      if ((candidate.protocol === "http:" || candidate.protocol === "https:") &&
+          /\.(vtt|srt|ttml|xml)$/i.test(candidate.pathname)) uri = candidate.toString();
     } catch {}
-    if (!uri || !/\.(vtt|srt|ttml|xml)(?:[?#]|$)/i.test(uri) || seen.has(uri)) continue;
+    if (!uri || seen.has(uri)) continue;
     const ext = uri.split(/[?#]/)[0].split(".").pop()?.toLowerCase();
     const type = ext === "srt" ? "application/x-subrip" : ext === "ttml" || ext === "xml" ? "application/ttml+xml" : "text/vtt";
     tracks.push({ title: label || language, language, type, uri });
@@ -152,9 +153,13 @@ export async function getStream({
       add(source?.url, "HDPlay4U", source?.quality || "");
     }
 
-    const episodeId = Number(sources[0]?.episode_id || item.episode_id || 0);
     const duration = Number(item.duration_sec || Number(item.runtime_minutes || 0) * 60);
     const inlineSkips = assignedObject(html, "__PA_SKIP__");
+    let episodeId = Number(sources[0]?.skip_episode_id || item.skip_episode_id || 0);
+    if (!episodeId && inlineSkips?.url) {
+      try { episodeId = Number(new URL(String(inlineSkips.url), link).searchParams.get("e") || 0); } catch {}
+    }
+    if (!episodeId) episodeId = Number(sources[0]?.episode_id || item.episode_id || 0);
     let skips = normaliseSkips(inlineSkips?.items || [], duration);
     if (!skips.length) skips = await loadSkips(episodeId, duration, link, providerContext);
 
