@@ -43,7 +43,7 @@ For the live, network-dependent provider smoke test:
 npm run test:integration
 ```
 
-The deterministic regression suite covers LiveTGTV playlist parsing, logos, metadata, DRM and binary-response handling, plus MultiMovies catalog, episode and stream extraction.
+The deterministic regression suite covers LiveTGTV site catalogue parsing, logos, watch-page resolution, HLS relay headers, signed URLs and DRM, plus MultiMovies catalog, episode and stream extraction.
 
 ## Compatibility and limitations
 
