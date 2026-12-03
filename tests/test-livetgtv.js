@@ -247,6 +247,31 @@ function responseForPlayer(url, config) {
   assert.equal(streams[1].server.startsWith("TG TV • Backup 1"), true);
   assert.equal(streams[1].link, "https://backup.example.test/starplus.m3u8?" + cookie);
 
+  // Direct public V1 sources are self-authenticating signed URLs. Do not attach
+  // Origin/Referer headers: Vega routes header-bearing HLS streams via a proxy.
+  const directContext = makeContext(async (url) => {
+    const parsed = new URL(url, website);
+    assert.equal(parsed.pathname, "/api/public/channels/sd-AndTV.in");
+    return {
+      data: {
+        id: "sd-AndTV.in",
+        name: "&TV",
+        sources: ["https://streams.example.test/andtv.m3u8?sig=site"],
+      },
+    };
+  });
+  const directStreams = await getStream({
+    link: "livetgtv://channel/sd-AndTV.in",
+    type: "movie",
+    providerContext: directContext.context,
+  });
+  assert.equal(directStreams.length, 1);
+  assert.equal(directStreams[0].type, "m3u8");
+  assert.equal(directStreams[0].link, "https://streams.example.test/andtv.m3u8?sig=site");
+  assert.equal(directStreams[0].headers, undefined,
+    "public HLS streams without a site cookie must be sent directly");
+  assert.equal(directStreams[0].drm, undefined);
+
   const downloadStreams = await getStream({
     link: posts[0].link,
     type: "movie",
@@ -277,7 +302,7 @@ function responseForPlayer(url, config) {
     /site channel directory returned no valid channels/,
   );
 
-  console.log("LiveTGTV site catalogue, official logos, iframe server-function playback, signed URLs, ClearKey and backup-server tests passed.");
+  console.log("LiveTGTV site catalogue, official logos, iframe server-function playback, signed URLs, ClearKey, direct HLS and backup-server tests passed.");
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;
