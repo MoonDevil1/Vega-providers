@@ -33,7 +33,7 @@ const home = '<article class="poster-card" data-title="Panchayat"><a class="post
     commonHeaders: { "User-Agent": "Vega test" },
     axios: { async get(url) {
       requested.push(url);
-      if (url === base + "/?type=series&page=2" || url === base + "/?q=panchayat&page=1") return { data: home, status: 200 };
+      if (url === base + "/?type=series&page=2" || url === base + "/?q=panchayat") return { data: home, status: 200 };
       if (url === seriesUrl) return { data: page(), status: 200 };
       if (url === base + "/api/skip.php?e=2579" || url === base + "/api/skip.php?e=2580") return { data: { items: [{ type: "credits", start: 2142.34, end: null }] }, status: 200 };
       throw new Error("Unexpected HDPlay4U request: " + url);
