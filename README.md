@@ -13,11 +13,11 @@ Community providers for [Vega](https://github.com/vega-org/vega-app). This repos
 
 ### LiveTGTV
 
-- Loads the public LiveTGTV M3U playlist and uses a secondary playlist only for eligible fallback streams.
-- Uses the LiveTGTV channel catalogue to resolve current channel names and logos.
-- Supports channel search, group categories, metadata, playlist request headers, and supported DRM metadata supplied by the service.
-- Decodes binary HTTP response bodies for compatibility with Vega's provider sandbox.
-- Does not bypass authentication or DRM; protected streams are returned only when the service supplies supported playback details.
+- Uses LiveTGTV's official V1 website channel directory at /api/public/channels as the only channel catalogue source; no M3U playlist is used.
+- Exposes V1 categories and language filters as static Vega catalogue entries, because Vega loads catalog and genres without a provider context.
+- Supports channel search across names, categories, languages, tags, and IDs, plus paginated category/language browsing and official site logos.
+- Resolves streams through the same LiveTGTV player server function used by its /watch and /embed pages, including site-provided backup servers and ClearKey metadata.
+- Does not bypass authentication or DRM; protected streams are returned only when the site supplies supported playback details.
 
 ## Install in Vega
 

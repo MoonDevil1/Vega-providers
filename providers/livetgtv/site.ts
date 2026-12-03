@@ -11,6 +11,9 @@ export interface Channel {
   tvgId: string;
   title: string;
   image: string;
+  category: string;
+  language: string;
+  tags: string[];
   groups: string[];
 }
 
@@ -20,6 +23,7 @@ type ApiChannel = {
   category?: unknown;
   group?: unknown;
   groups?: unknown;
+  language?: unknown;
   tags?: unknown;
   logo?: unknown;
 };
@@ -105,39 +109,42 @@ export function parseChannelsApi(data: unknown): Channel[] {
     const title = typeof record.name === "string" ? record.name.trim() : "";
     if (!rawId || !title) continue;
 
-    const rawGroups = Array.isArray(record.groups)
-      ? record.groups.filter((group): group is string =>
-        typeof group === "string" && !!group.trim()
-      )
-      : [];
-    const primaryGroup = typeof record.category === "string" && record.category.trim()
+    const category = typeof record.category === "string" && record.category.trim()
       ? record.category.trim()
       : typeof record.group === "string" && record.group.trim()
         ? record.group.trim()
-        : rawGroups[0] || "Other";
+        : "Other";
+    const language = typeof record.language === "string" ? record.language.trim() : "";
+    const asStrings = (value: unknown): string[] => Array.isArray(value)
+      ? value.filter((entry): entry is string =>
+        typeof entry === "string" && !!entry.trim()
+      ).map((entry) => entry.trim())
+      : [];
+    const tags = Array.from(new Set([
+      ...asStrings(record.tags),
+      ...asStrings(record.groups),
+      category,
+      ...(language ? [language] : []),
+    ]));
     const id = channelIdentity(rawId, title);
     const image = normalizeImage(record.logo);
     const existing = merged.get(id);
     if (existing) {
-      for (const group of rawGroups.concat([primaryGroup])) {
-        const clean = group.trim();
-        if (clean && !existing.groups.includes(clean)) existing.groups.push(clean);
-      }
+      existing.tags = Array.from(new Set([...existing.tags, ...tags]));
       if (!existing.image && image) existing.image = image;
+      if (!existing.language && language) existing.language = language;
     } else {
-      const channel: Channel = {
+      merged.set(id, {
         id,
         apiId: rawId,
         tvgId: rawId,
         title,
         image,
-        groups: [primaryGroup],
-      };
-      for (const group of rawGroups) {
-        const clean = group.trim();
-        if (clean && !channel.groups.includes(clean)) channel.groups.push(clean);
-      }
-      merged.set(id, channel);
+        category,
+        language,
+        tags,
+        groups: [category],
+      });
     }
   }
 
@@ -150,7 +157,7 @@ export async function channels(
   signal?: AbortSignal,
 ): Promise<Channel[]> {
   try {
-    const cached = await providerContext.kvStore?.get<CacheValue>("channelMetadataV5");
+    const cached = await providerContext.kvStore?.get<CacheValue>("channelMetadataV6");
     if (cached && Array.isArray(cached.channels) && Date.now() - cached.time < 120000) {
       return cached.channels;
     }
@@ -178,7 +185,7 @@ export async function channels(
     const value = { time: Date.now(), channels: result };
     channelCache.set(providerContext, value);
     try {
-      await providerContext.kvStore?.set("channelMetadataV5", value);
+      await providerContext.kvStore?.set("channelMetadataV6", value);
     } catch {
       // The in-memory catalogue remains usable.
     }
