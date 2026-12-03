@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
 const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
-const { catalog, channels, parseChannelsApi } = require("../dist/livetgtv/catalog");
+const { catalog, genres, channels, parseChannelsApi } = require("../dist/livetgtv/catalog");
 const {
   website,
   playerConfigFunctionId,
@@ -143,6 +143,10 @@ function responseForPlayer(url, config) {
   assert.equal(parsedChannels.length, 4);
   assert.equal(parsedChannels[0].id, "jo-1132:star plus hd");
   assert.equal(parsedChannels[0].apiId, "jo-1132");
+  assert.equal(parsedChannels[0].category, "Entertainment");
+  assert.equal(parsedChannels[0].language, "Hindi");
+  assert.deepEqual(parsedChannels[0].groups, ["Entertainment"]);
+  assert.deepEqual(parsedChannels[0].tags, ["Hindi", "Entertainment"]);
   assert.equal(parsedChannels[3].image, "");
 
   const decoded = decodeSiteResponseNode(sitePlayerResponse);
@@ -175,23 +179,33 @@ function responseForPlayer(url, config) {
     "the TG TV SVG image route must be converted for Vega Desktop");
   assert.equal(posts[3].image, SITE_ICON, "missing artwork uses the official TG TV icon");
 
-  const categories = await catalog({ providerContext: context.context });
-  assert.deepEqual(categories.map((item) => item.title), [
-    "All Channels", "Entertainment", "Live Sports", "Movies", "Sports",
-  ]);
+  assert.equal(Array.isArray(catalog), true, "Vega invokes catalog without providerContext");
+  assert.equal(Array.isArray(genres), true, "Vega invokes genres without providerContext");
+  assert.equal(catalog[0].title, "All Channels");
+  assert.equal(catalog.some((item) => item.title === "Entertainment"), true);
+  assert.equal(catalog.some((item) => item.title === "Live Sports"), true);
+  assert.equal(genres.some((item) => item.title === "Hindi" && item.filter === "language:Hindi"), true);
   assert.equal((await getPosts({
     filter: "group:Movies",
     providerContext: context.context,
   }))[0].title, "Zee Cinema HD");
+  assert.equal((await getPosts({
+    filter: "language:Hindi",
+    providerContext: context.context,
+  })).length, 3);
   assert.equal((await getSearchPosts({
     searchQuery: "zee",
     providerContext: context.context,
   }))[0].title, "Zee Cinema HD");
+  assert.equal((await getSearchPosts({
+    searchQuery: "Hindi",
+    providerContext: context.context,
+  })).length, 3);
 
   const meta = await getMeta({ link: posts[0].link, providerContext: context.context });
   assert.equal(meta.title, "Star Plus HD");
   assert.equal(meta.image, posts[0].image);
-  assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Entertainment"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Entertainment", "Hindi"]);
 
   const beforePlayback = context.calls.length;
   const streams = await getStream({
