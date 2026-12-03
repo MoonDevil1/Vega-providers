@@ -1,5 +1,12 @@
 import { Post, ProviderContext } from "../types";
-import { Channel, channelLink, channels, channelsByCategory, channelsByLanguage, searchChannels } from "./site";
+import {
+  Channel,
+  channelLink,
+  channels,
+  channelsByCategory,
+  channelsByLanguage,
+  searchChannels,
+} from "./playlist";
 import { desktopLogoUrl } from "./logo";
 
 function toPost(channel: Channel): Post {
@@ -69,7 +76,7 @@ export async function getSearchPosts({
   providerContext: ProviderContext;
   signal?: AbortSignal;
 }): Promise<Post[]> {
-  const query = String(searchQuery || "").trim().toLowerCase();
+  const query = String(searchQuery || "").trim();
   if (!query) return [];
   const matched = await searchChannels(query, providerContext, signal);
   const offset = (Math.max(1, page) - 1) * 40;
