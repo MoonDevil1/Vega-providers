@@ -129,7 +129,7 @@ function absolute(url) {
 function responseForPlayer(url, config) {
   const parsed = new URL(url, website);
   assert.equal(parsed.origin, website);
-  assert.equal(parsed.pathname, CHANNELS_API + "/jo-1132");
+  assert.equal(parsed.pathname, new URL(CHANNELS_API + "/jo-1132").pathname);
   assert.equal(config.headers.Referer, website + "/watch/jo-1132");
   return { data: sitePlayerResponse };
 }
