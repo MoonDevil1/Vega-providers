@@ -61,7 +61,6 @@ function getPosterSrc(imgElement: any, cardElement?: any): string {
     }
     add(srcSetUrl(imgElement.attr("data-srcset") || ""));
     add(srcSetUrl(imgElement.attr("srcset") || ""));
-    add(imgElement.attr("src"));
 
     const picture = imgElement.parent();
     if (picture?.length) {
@@ -71,6 +70,7 @@ function getPosterSrc(imgElement: any, cardElement?: any): string {
         add(node.attribs?.src || "");
       });
     }
+    add(imgElement.attr("src"));
   }
 
   if (!candidates.length && cardElement?.length) {
