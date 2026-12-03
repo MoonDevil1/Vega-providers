@@ -28,9 +28,6 @@ function makeHeaders(channelApiId: string, cookie?: string): Record<string, stri
     Referer: website + "/embed/" + encodeURIComponent(channelApiId),
     Origin: website,
   };
-  // TG TV's iframe appends this token to every manifest and segment URL.
-  // Supplying it as a Cookie also lets native request engines authenticate
-  // segment requests after they resolve relative URLs from the manifest.
   if (cookie) headers.Cookie = cookie;
   return headers;
 }
@@ -77,8 +74,7 @@ export async function getStream({
   const apiId = getChannelApiId(id);
   if (!apiId) throw new Error("LiveTGTV: invalid site channel ID");
 
-  // This is the exact server function used by TG TV's /embed and /watch pages.
-  // It resolves their signed DASH/HLS URLs and ClearKey config; no M3U is read.
+  // Refresh short-lived V1 source tokens immediately before playback.
   const config = await getSitePlayerConfig(apiId, providerContext, signal);
   if (config.id && config.id !== apiId) {
     throw new Error("LiveTGTV: site returned a different channel stream");
@@ -86,7 +82,6 @@ export async function getStream({
 
   const streams: Stream[] = [];
   const seen = new Set<string>();
-
   for (const server of collectServers(config)) {
     for (const rawUrl of server.urls) {
       const url = signedPlayerUrl(rawUrl, server.cookie);
@@ -105,9 +100,5 @@ export async function getStream({
       });
     }
   }
-
-  // Download requests may intentionally omit DRM-protected streams.
-  // An empty list is correct in that case; ordinary playback receives at
-  // least one URL because parseSitePlayerResponse validates the site result.
   return streams;
 }

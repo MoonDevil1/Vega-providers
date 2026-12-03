@@ -12,12 +12,15 @@ export async function getMeta({
   signal?: AbortSignal;
 }): Promise<Info> {
   const id = channelId(link);
-  const channel = await findChannel(id, providerContext);
-  if (!channel) {
-    throw new Error("LiveTGTV: channel is no longer available");
-  }
+  const channel = await findChannel(id, providerContext, signal);
+  if (!channel) throw new Error("LiveTGTV: channel is no longer available");
 
   const groups = channel.groups.length ? channel.groups : ["Live TV"];
+  const tags = Array.from(new Set([
+    "Live TV",
+    ...groups,
+    ...(channel.language ? [channel.language] : []),
+  ]));
   return {
     title: channel.title,
     image: desktopLogoUrl(channel.image, "backdrop"),
@@ -25,8 +28,8 @@ export async function getMeta({
     synopsis: "Watch " + channel.title + " live.",
     imdbId: "",
     type: "movie",
-    tags: ["Live TV", ...groups],
-    webUrl: website,
+    tags,
+    webUrl: channel.watch || website,
     linkList: [{
       title: "Live TV",
       directLinks: [{ title: "Watch Live", link, type: "movie" }],

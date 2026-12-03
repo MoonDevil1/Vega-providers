@@ -2,40 +2,42 @@ const assert = require("node:assert/strict");
 const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
 const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
-const { catalog, channels, parseChannelsApi } = require("../dist/livetgtv/catalog");
 const {
-  website,
-  playerConfigFunctionId,
-  decodeSiteResponseNode,
+  catalog,
+  genres,
+  parseChannelsApi,
+  parseChannelDirectory,
   parseSitePlayerResponse,
   signedPlayerUrl,
+  website,
 } = require("../dist/livetgtv/catalog");
 
-const CHANNELS_API = website + "/api/public/channels";
-const PLAYER_FN = website + "/_serverFn/" + playerConfigFunctionId;
-const SITE_ICON = "https://wsrv.nl/?url=https%3A%2F%2Flivetgtv.lovable.app%2Ffavicon.ico&w=512&h=512&fit=contain&output=png";
 const keyId = "a".repeat(32);
 const key = "b".repeat(32);
-const cookie = "__hdnea__=st=1796212838~exp=1796234438~acl=/bpk-tv/Star_Plus_HD/WDVLive/*~hmac=test-signature";
-
-const catalogueFixture = {
-  count: 4,
+const channelFixture = {
+  count: 5,
+  categories: ["Entertainment", "Movies", "Live Sports"],
+  languages: ["English", "Hindi", "Multi"],
   channels: [
     {
-      id: "jo-1132",
-      name: "Star Plus HD",
+      id: "sl-sony-hd",
+      name: "SET HD",
       category: "Entertainment",
       language: "Hindi",
-      logo: "https://img.media.jio.com/tvpimages/79/39/301998_1753187047337_l_medium.jpg",
+      logo: "https://jiotvimages.cdn.jio.com/dare_images/images/Sony_HD.png",
       tags: ["Hindi", "Entertainment"],
+      embed: "https://livetgtv.lovable.app/embed/sl-sony-hd",
+      watch: "https://livetgtv.lovable.app/watch/sl-sony-hd",
     },
     {
-      id: "jo-165",
-      name: "Zee Cinema HD",
+      id: "sd-AndTV.in",
+      name: "&TV",
       category: "Movies",
       language: "Hindi",
-      logo: "https://img.media.jio.com/tvpimages/76/6/300330_1768289569650_l_medium.jpg",
+      logo: "https://xstream.example.test/andtv.png",
       tags: ["Hindi", "Movies"],
+      embed: "https://livetgtv.lovable.app/embed/sd-AndTV.in",
+      watch: "https://livetgtv.lovable.app/watch/sd-AndTV.in",
     },
     {
       id: "ls-tu08p2",
@@ -46,59 +48,28 @@ const catalogueFixture = {
       tags: ["Multi", "Live Sports"],
     },
     {
-      id: "jo-460",
-      name: "Star Sports Select 1 HD",
-      category: "Sports",
+      id: "sd-NoLogo.in",
+      name: "Test Channel",
+      category: "Entertainment",
+      language: "English",
+      tags: ["English", "Entertainment"],
+    },
+    {
+      id: "sd-ZeeNews.in",
+      name: "Zee News",
+      category: "Movies",
       language: "Hindi",
+      logo: "https://logos.example.test/zeenews.png",
+      tags: ["Hindi", "Movies"],
     },
   ],
 };
-
-const sitePlayerResponse = {
-  t: 10, i: 0,
-  p: {
-    k: ["result", "error", "context"],
-    v: [
-      {
-        t: 10, i: 1,
-        p: {
-          k: ["id", "name", "logo", "category", "urls", "cookie", "clearKeys", "backups", "epg"],
-          v: [
-            { t: 1, s: "jo-1132" },
-            { t: 1, s: "Star Plus HD" },
-            { t: 1, s: "https://img.media.jio.com/tvpimages/79/39/301998_1753187047337_l_medium.jpg" },
-            { t: 1, s: "Entertainment" },
-            { t: 9, i: 2, a: [{ t: 1, s: "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Plus_HD/WDVLive/index.mpd" }], o: 0 },
-            { t: 1, s: cookie },
-            {
-              t: 10, i: 3, o: 0,
-              p: { k: [keyId], v: [{ t: 1, s: key }] },
-            },
-            {
-              t: 9, i: 4, o: 0,
-              a: [{
-                t: 10, i: 5, o: 0,
-                p: {
-                  k: ["label", "urls", "cookie", "clearKeys"],
-                  v: [
-                    { t: 1, s: "Backup 1" },
-                    { t: 9, i: 6, o: 0, a: [{ t: 1, s: "https://backup.example.test/starplus.m3u8" }] },
-                    { t: 1, s: cookie },
-                    { t: 10, i: 7, o: 0, p: { k: [keyId], v: [{ t: 1, s: key }] } },
-                  ],
-                },
-              }],
-            },
-            { t: 2, s: 0 },
-          ],
-        },
-        o: 0,
-      },
-      { t: 2, s: 1 },
-      { t: 11, i: 8, p: { k: [], v: [] }, o: 0 },
-    ],
-  },
-  o: 0,
+const streamFixture = {
+  id: "sd-AndTV.in",
+  name: "&TV",
+  category: "Movies",
+  sources: ["https://streams.example.test/andtv/index.m3u8?token=site-signed"],
+  drm: { type: "clearkey", keyId, key },
 };
 
 function makeContext(resolver) {
@@ -115,8 +86,8 @@ function makeContext(resolver) {
       axios: {
         get: async (url, config = {}) => {
           calls.push({ url, config });
-          assert.equal(config.timeout, 15000);
           assert.equal(config.responseType, "json");
+          assert.ok(config.timeout >= 15000);
           return resolver(url, config);
         },
       },
@@ -124,121 +95,124 @@ function makeContext(resolver) {
   };
 }
 
-function absolute(url) {
-  return new URL(url, website).toString();
-}
-
-function responseForPlayer(url, config) {
+function fixtureResponse(url) {
   const parsed = new URL(url, website);
-  assert.equal(parsed.origin, website);
-  assert.equal(parsed.pathname, new URL(PLAYER_FN).pathname);
-  assert.equal(parsed.searchParams.has("payload"), true);
-  assert.equal(config.headers["x-tsr-serverFn"], "true");
-  assert.equal(config.headers.Referer, website + "/embed/jo-1132");
-  return { data: sitePlayerResponse };
+  if (parsed.pathname === "/api/public/channels") {
+    let list = channelFixture.channels;
+    const q = (parsed.searchParams.get("q") || "").toLowerCase();
+    const category = parsed.searchParams.get("category");
+    const lang = (parsed.searchParams.get("lang") || "").toLowerCase();
+    if (q) list = list.filter((channel) => channel.name.toLowerCase().includes(q));
+    if (category) list = list.filter((channel) => channel.category === category);
+    if (lang) list = list.filter((channel) => channel.language.toLowerCase() === lang);
+    return { data: { ...channelFixture, count: list.length, channels: list } };
+  }
+  if (parsed.pathname === "/api/public/channels/sd-AndTV.in") return { data: streamFixture };
+  throw new Error("Unexpected site request: " + url);
 }
 
 (async () => {
-  const parsedChannels = parseChannelsApi(catalogueFixture);
-  assert.equal(parsedChannels.length, 4);
-  assert.equal(parsedChannels[0].id, "jo-1132:star plus hd");
-  assert.equal(parsedChannels[0].apiId, "jo-1132");
-  assert.equal(parsedChannels[3].image, "");
+  const parsed = parseChannelsApi(channelFixture);
+  assert.equal(parsed.length, 5);
+  assert.equal(parsed[0].id, "sl-sony-hd");
+  assert.equal(parsed[0].apiId, "sl-sony-hd");
+  assert.equal(parsed[0].language, "Hindi");
+  assert.equal(parsed[1].id, "sd-AndTV.in");
+  assert.equal(parsed[2].image, "https://livetgtv.lovable.app/api/public/ls-image/ls-tu08p2");
+  assert.equal(parsed[3].image, "");
 
-  const decoded = decodeSiteResponseNode(sitePlayerResponse);
-  assert.equal(decoded.result.id, "jo-1132");
-  assert.equal(decoded.result.name, "Star Plus HD");
-  assert.equal(decoded.result.urls[0], "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Plus_HD/WDVLive/index.mpd");
-  assert.equal(decoded.result.clearKeys[keyId], key);
+  const directory = parseChannelDirectory(channelFixture);
+  assert.deepEqual(directory.categories, ["Entertainment", "Live Sports", "Movies"]);
+  assert.deepEqual(directory.languages, ["English", "Hindi", "Multi"]);
+  assert.equal(directory.count, 5);
 
-  const config = parseSitePlayerResponse(sitePlayerResponse);
-  assert.equal(config.id, "jo-1132");
-  assert.equal(config.urls.length, 1);
-  assert.equal(config.backups.length, 1);
-  assert.deepEqual(config.clearKeys, { [keyId]: key });
-  assert.equal(signedPlayerUrl(config.urls[0], cookie), config.urls[0] + "?" + cookie);
-  assert.equal(signedPlayerUrl(config.urls[0], undefined), config.urls[0]);
+  const siteConfig = parseSitePlayerResponse(streamFixture);
+  assert.equal(siteConfig.id, "sd-AndTV.in");
+  assert.deepEqual(siteConfig.urls, streamFixture.sources);
+  assert.deepEqual(siteConfig.clearKeys, { [keyId]: key });
+  assert.equal(signedPlayerUrl(streamFixture.sources[0]), streamFixture.sources[0]);
+  assert.throws(
+    () => parseSitePlayerResponse({ id: "sl-sony-max-hd", name: "Sony MAX HD" }),
+    /no playable source on the site/,
+  );
 
-  const context = makeContext(async (url, requestConfig) => {
-    const resolved = absolute(url);
-    if (resolved === CHANNELS_API) return { data: catalogueFixture };
-    if (resolved.startsWith(PLAYER_FN)) return responseForPlayer(url, requestConfig);
-    throw new Error("Unexpected request: " + url);
-  });
-
-  const posts = await getPosts({ filter: "all", page: 1, providerContext: context.context });
-  assert.equal(posts.length, 4);
-  assert.equal(posts[0].title, "Star Plus HD");
-  assert.equal(posts[0].image, catalogueFixture.channels[0].logo);
+  const { context, calls } = makeContext(fixtureResponse);
+  const posts = await getPosts({ filter: "v1:all", page: 1, providerContext: context });
+  assert.equal(posts.length, 5);
+  assert.equal(posts[0].title, "SET HD");
+  assert.equal(posts[0].link, "livetgtv://channel/sl-sony-hd");
+  assert.equal(posts[0].image, channelFixture.channels[0].logo);
   assert.equal(posts[0].tag, "Entertainment");
-  assert.equal(posts[2].image.startsWith("https://wsrv.nl/"), true,
-    "the TG TV SVG image route must be converted for Vega Desktop");
-  assert.equal(posts[3].image, SITE_ICON, "missing artwork uses the official TG TV icon");
 
-  const categories = await catalog({ providerContext: context.context });
+  const categories = await catalog({ providerContext: context });
   assert.deepEqual(categories.map((item) => item.title), [
-    "All Channels", "Entertainment", "Live Sports", "Movies", "Sports",
+    "All Channels", "Entertainment", "Live Sports", "Movies",
   ]);
+  const languages = await genres({ providerContext: context });
+  assert.deepEqual(languages.map((item) => item.filter), [
+    "v1:language:English", "v1:language:Hindi", "v1:language:Multi",
+  ]);
+
   assert.equal((await getPosts({
-    filter: "group:Movies",
-    providerContext: context.context,
-  }))[0].title, "Zee Cinema HD");
-  assert.equal((await getSearchPosts({
+    filter: "v1:category:Movies",
+    providerContext: context,
+  }))[0].title, "&TV");
+  assert.equal((await getPosts({
+    filter: "v1:language:Hindi",
+    providerContext: context,
+  })).length, 3);
+
+  const search = await getSearchPosts({
     searchQuery: "zee",
-    providerContext: context.context,
-  }))[0].title, "Zee Cinema HD");
-
-  const meta = await getMeta({ link: posts[0].link, providerContext: context.context });
-  assert.equal(meta.title, "Star Plus HD");
-  assert.equal(meta.image, posts[0].image);
-  assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Entertainment"]);
-
-  const beforePlayback = context.calls.length;
-  const streams = await getStream({
-    link: posts[0].link,
-    type: "movie",
-    providerContext: context.context,
+    page: 1,
+    providerContext: context,
   });
-  assert.equal(context.calls.length, beforePlayback + 1);
-  assert.equal(new URL(context.calls[beforePlayback].url, website).pathname, new URL(PLAYER_FN).pathname);
-  assert.equal(streams.length, 2, "primary and iframe backup streams must be exposed");
-  assert.equal(streams[0].type, "mpd");
-  assert.equal(streams[0].link, config.urls[0] + "?" + cookie);
-  assert.equal(streams[0].headers.Cookie, cookie);
-  assert.equal(streams[0].headers.Referer, website + "/embed/jo-1132");
+  assert.equal(search.length, 1);
+  assert.equal(search[0].title, "Zee News");
+  assert.equal(new URL(calls.find((call) => new URL(call.url).searchParams.has("q")).url).searchParams.get("q"), "zee");
+
+  const meta = await getMeta({ link: posts[1].link, providerContext: context });
+  assert.equal(meta.title, "&TV");
+  assert.equal(meta.image, posts[1].image);
+  assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Movies", "Hindi"]);
+
+  const streams = await getStream({
+    link: posts[1].link,
+    type: "movie",
+    providerContext: context,
+  });
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].type, "m3u8");
+  assert.equal(streams[0].link, streamFixture.sources[0]);
+  assert.equal(streams[0].headers.Referer, website + "/embed/sd-AndTV.in");
   assert.deepEqual(JSON.parse(JSON.stringify(streams[0].drm)), {
     type: "clearkey",
     clearKeys: { [keyId]: key },
   });
-  assert.equal(streams[1].type, "m3u8");
-  assert.equal(streams[1].server.startsWith("TG TV • Backup 1"), true);
-  assert.equal(streams[1].link, "https://backup.example.test/starplus.m3u8?" + cookie);
 
-  const downloadStreams = await getStream({
-    link: posts[0].link,
-    type: "movie",
-    providerContext: context.context,
-    isDownload: true,
-  });
-  assert.equal(downloadStreams.length, 0, "ClearKey iframe streams are not exposed as downloads");
-
-  const channelCalls = context.calls.filter((entry) => absolute(entry.url) === CHANNELS_API);
-  assert.equal(channelCalls.length, 1, "the site directory should be cached");
-  assert.equal(context.calls.some((entry) => entry.url.includes(".m3u")), false,
-    "no M3U playlist endpoint may be called for catalogue or playback");
-  assert.equal(context.calls.some((entry) => absolute(entry.url).includes("/_serverFn/")), true,
-    "playback must call the same server function as TG TV's iframe player");
-
-  const emptyContext = makeContext(async (url) => {
-    if (url === CHANNELS_API) return { data: { channels: [] } };
+  const noSource = makeContext(async (url) => {
+    if (new URL(url).pathname === "/api/public/channels/sl-sony-max-hd") {
+      return { data: { id: "sl-sony-max-hd", name: "Sony MAX HD" } };
+    }
     throw new Error("Unexpected request: " + url);
   });
   await assert.rejects(
-    channels(emptyContext.context),
-    /site channel directory returned no valid channels/,
+    getStream({
+      link: "livetgtv://channel/sl-sony-max-hd",
+      type: "movie",
+      providerContext: noSource.context,
+    }),
+    /no playable source on the site/,
   );
 
-  console.log("LiveTGTV site catalogue, official logos, iframe server-function playback, signed URLs, ClearKey and backup-server tests passed.");
+  assert.equal(calls.some((call) => call.url.includes(".m3u")), false,
+    "the provider must never request or parse a playlist");
+  assert.equal(calls.some((call) => call.url.includes("/_serverFn/")), false,
+    "playback must use the public channel details API, not the old private server function");
+  assert.equal(calls.some((call) => new URL(call.url).searchParams.get("q") === "zee"), true);
+  assert.equal(calls.some((call) => new URL(call.url).searchParams.get("category") === "Movies"), true);
+  assert.equal(calls.some((call) => new URL(call.url).searchParams.get("lang") === "hindi"), true);
+  console.log("LiveTGTV V1 site catalogue, official logos, search, category/language browsing, public stream API and ClearKey tests passed.");
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;
