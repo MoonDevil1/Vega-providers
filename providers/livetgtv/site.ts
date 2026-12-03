@@ -2,7 +2,6 @@ import { ProviderContext, StreamDrm } from "../types";
 
 export const website = "https://livetgtv.lovable.app";
 export const channelsUrl = website + "/api/public/channels";
-export const playerConfigFunctionId = "211ba18c9fcbaf4e68e5bb262905070b60b7ed4ffe802d16fbbed00150f1c024";
 const channelPrefix = "livetgtv://channel/";
 
 export interface Channel {
@@ -152,6 +151,77 @@ export function parseChannelsApi(data: unknown): Channel[] {
   return Array.from(merged.values());
 }
 
+type ChannelFilters = { q?: string; category?: string; lang?: string };
+
+async function requestFilteredChannels(
+  filters: ChannelFilters,
+  providerContext: ProviderContext,
+  signal?: AbortSignal,
+): Promise<Channel[]> {
+  const url = new URL(channelsUrl);
+  if (filters.q) url.searchParams.set("q", filters.q);
+  if (filters.category) url.searchParams.set("category", filters.category);
+  if (filters.lang) url.searchParams.set("lang", filters.lang.toLowerCase());
+
+  const response = await providerContext.axios.get(url.toString(), {
+    responseType: "json",
+    headers: {
+      ...providerContext.commonHeaders,
+      Accept: "application/json, text/plain, */*",
+      "Cache-Control": "no-cache",
+      Referer: website + "/",
+    },
+    timeout: 15000,
+    ...(signal ? { signal } : {}),
+  });
+  return parseChannelsApi(response.data);
+}
+
+export async function channelsByCategory(
+  category: string,
+  providerContext: ProviderContext,
+  signal?: AbortSignal,
+): Promise<Channel[]> {
+  try {
+    return await requestFilteredChannels({ category }, providerContext, signal);
+  } catch {
+    return (await channels(providerContext, signal)).filter((channel) =>
+      channel.category.toLowerCase() === category.toLowerCase()
+    );
+  }
+}
+
+export async function channelsByLanguage(
+  language: string,
+  providerContext: ProviderContext,
+  signal?: AbortSignal,
+): Promise<Channel[]> {
+  try {
+    return await requestFilteredChannels({ lang: language }, providerContext, signal);
+  } catch {
+    return (await channels(providerContext, signal)).filter((channel) =>
+      channel.language.toLowerCase() === language.toLowerCase()
+    );
+  }
+}
+
+export async function searchChannels(
+  query: string,
+  providerContext: ProviderContext,
+  signal?: AbortSignal,
+): Promise<Channel[]> {
+  const cleanQuery = String(query || "").trim();
+  if (!cleanQuery) return [];
+  try {
+    return await requestFilteredChannels({ q: cleanQuery }, providerContext, signal);
+  } catch {
+    const normalized = normalizeIdentityName(cleanQuery);
+    return (await channels(providerContext, signal)).filter((channel) =>
+      normalizeIdentityName(channel.title).includes(normalized)
+    );
+  }
+}
+
 export async function channels(
   providerContext: ProviderContext,
   signal?: AbortSignal,
@@ -268,26 +338,42 @@ export function decodeSiteResponseNode(
 }
 
 export function parseSitePlayerResponse(data: unknown): SitePlayerConfig {
-  const payload = typeof data === "string" ? JSON.parse(data) : data;
-  const envelope = decodeSiteResponseNode(payload);
-  if (envelope?.error) {
-    throw new Error("LiveTGTV: site player rejected the channel request");
+  let payload = typeof data === "string" ? JSON.parse(data) : data;
+  if (payload && typeof payload === "object" && "t" in payload) {
+    payload = decodeSiteResponseNode(payload);
   }
-  const config = envelope?.result;
-  if (!config || typeof config !== "object" || !Array.isArray(config.urls)) {
-    throw new Error("LiveTGTV: site player returned no stream configuration");
+  const envelope = payload && typeof payload === "object" && "result" in payload
+    ? (payload as any).result
+    : payload;
+  if (!envelope || typeof envelope !== "object" || (envelope as any).error) {
+    throw new Error("LiveTGTV: site could not resolve this channel");
   }
-  const urls = config.urls.filter((url: unknown): url is string =>
+
+  const config = envelope as Record<string, any>;
+  const sourceList = Array.isArray(config.sources)
+    ? config.sources
+    : Array.isArray(config.urls)
+      ? config.urls
+      : [];
+  const urls = sourceList.filter((url: unknown): url is string =>
     typeof url === "string" && /^https?:\/\//i.test(url)
   );
-  if (!urls.length) throw new Error("LiveTGTV: site iframe reports this channel is offline");
+  if (!urls.length) {
+    throw new Error("LiveTGTV: this V1 channel currently has no playable source on the site");
+  }
+
+  const drmInfo = config.drm && typeof config.drm === "object" ? config.drm : {};
+  const clearKeys = normalizeClearKeys(config.clearKeys) ||
+    normalizeClearKeys(drmInfo.clearKeys) ||
+    normalizeClearKeys(drmInfo.keyId && drmInfo.key ? { [drmInfo.keyId]: drmInfo.key } : undefined);
+
   return {
     id: String(config.id || ""),
     name: String(config.name || ""),
     category: typeof config.category === "string" ? config.category : undefined,
     urls,
     cookie: typeof config.cookie === "string" ? config.cookie : undefined,
-    clearKeys: normalizeClearKeys(config.clearKeys),
+    clearKeys,
     backups: Array.isArray(config.backups) ? config.backups.map((backup: any) => ({
       label: typeof backup?.label === "string" ? backup.label : undefined,
       urls: Array.isArray(backup?.urls)
@@ -314,52 +400,28 @@ function normalizeClearKeys(value: unknown): Record<string, string> | undefined 
   return Object.keys(result).length ? result : undefined;
 }
 
-function serializeServerFnInput(id: string): string {
-  // This is Seroval's JSON representation of { data: { id } }. It matches
-  // TanStack Start's GET server-function transport used by TG TV's /embed page.
-  return JSON.stringify({
-    t: {
-      t: 10,
-      i: 0,
-      p: {
-        k: ["data"],
-        v: [{
-          t: 10,
-          i: 1,
-          p: {
-            k: ["id"],
-            v: [{ t: 1, s: id }],
-          },
-          o: 0,
-        }],
-      },
-      o: 0,
-    },
-    f: 127,
-    m: [],
-  });
-}
-
 export async function getSitePlayerConfig(
   id: string,
   providerContext: ProviderContext,
   signal?: AbortSignal,
 ): Promise<SitePlayerConfig> {
   if (!id) throw new Error("LiveTGTV: invalid channel ID");
-  const url = new URL(website + "/_serverFn/" + playerConfigFunctionId);
-  url.searchParams.set("payload", serializeServerFnInput(id));
-  const response = await providerContext.axios.get(url.toString(), {
+  const url = channelsUrl + "/" + encodeURIComponent(id);
+  const response = await providerContext.axios.get(url, {
     responseType: "json",
     headers: {
       ...providerContext.commonHeaders,
       Accept: "application/json",
-      "x-tsr-serverFn": "true",
-      Referer: website + "/embed/" + encodeURIComponent(id),
+      Referer: website + "/watch/" + encodeURIComponent(id),
     },
     timeout: 15000,
     ...(signal ? { signal } : {}),
   });
-  return parseSitePlayerResponse(response.data);
+  const config = parseSitePlayerResponse(response.data);
+  if (config.id && config.id !== id) {
+    throw new Error("LiveTGTV: site returned a different channel");
+  }
+  return config;
 }
 
 export function getSiteStreamDrm(

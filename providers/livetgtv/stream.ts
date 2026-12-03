@@ -77,8 +77,7 @@ export async function getStream({
   const apiId = getChannelApiId(id);
   if (!apiId) throw new Error("LiveTGTV: invalid site channel ID");
 
-  // This is the exact server function used by TG TV's /embed and /watch pages.
-  // It resolves their signed DASH/HLS URLs and ClearKey config; no M3U is read.
+  // Fetch the current signed stream sources from TG TV's public V1 channel API.
   const config = await getSitePlayerConfig(apiId, providerContext, signal);
   if (config.id && config.id !== apiId) {
     throw new Error("LiveTGTV: site returned a different channel stream");
