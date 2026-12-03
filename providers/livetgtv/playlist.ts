@@ -14,6 +14,7 @@ export interface PlaylistSource {
 export interface Channel {
   id: string;
   tvgId: string;
+  tvgIds: string[];
   title: string;
   image: string;
   category: string;
@@ -53,7 +54,8 @@ function normalizeName(value: string): string {
 }
 
 function channelIdentity(tvgId: string, title: string): string {
-  return (tvgId || "name") + ":" + normalizeName(title);
+  const normalized = normalizeName(title);
+  return normalized ? "name:" + normalized : "id:" + tvgId;
 }
 
 function readAttribute(value: string, name: string): string {
@@ -212,6 +214,9 @@ function addEntry(
   }));
   const existing = result.get(id);
   if (existing) {
+    if (raw.tvgId && !existing.tvgIds.includes(raw.tvgId)) {
+      existing.tvgIds.push(raw.tvgId);
+    }
     existing.groups = Array.from(new Set([...existing.groups, category]));
     existing.tags = Array.from(new Set([...existing.tags, category]));
     if (!existing.image && raw.logo) existing.image = raw.logo;
@@ -231,6 +236,7 @@ function addEntry(
   result.set(id, {
     id,
     tvgId: raw.tvgId,
+    tvgIds: raw.tvgId ? [raw.tvgId] : [],
     title,
     image: raw.logo,
     category,
@@ -382,7 +388,7 @@ export async function searchChannels(
   if (!value) return [];
   return (await channels(providerContext, signal)).filter((channel) =>
     normalizeName(channel.title).includes(value) ||
-    normalizeName(channel.tvgId).includes(value) ||
+    channel.tvgIds.some((tvgId) => normalizeName(tvgId).includes(value)) ||
     channel.groups.some((group) => normalizeName(group).includes(value))
   );
 }
@@ -397,13 +403,20 @@ export async function findChannel(
   const exact = all.find((channel) => channel.id === id);
   if (exact) return exact;
 
+  // Support older saved links that were keyed by tvg-id:title, as well as
+  // the current name-keyed links used to combine alternate providers.
   const separator = id.indexOf(":");
   const tvgId = separator < 0 ? id : id.slice(0, separator);
-  const title = separator < 0 ? "" : normalizeName(id.slice(separator + 1));
-  const matches = all.filter((channel) => channel.tvgId === tvgId);
-  const exactTitle = matches.find((channel) => normalizeName(channel.title) === title);
-  if (exactTitle) return exactTitle;
+  const title = normalizeName(separator < 0 ? id : id.slice(separator + 1));
+  const matches = all.filter((channel) =>
+    channel.tvgId === tvgId || channel.tvgIds.includes(tvgId)
+  );
+  const exactIdAndTitle = matches.find((channel) =>
+    normalizeName(channel.title) === title
+  );
+  if (exactIdAndTitle) return exactIdAndTitle;
   if (matches.length === 1) return matches[0];
+
   return title
     ? all.find((channel) => normalizeName(channel.title) === title)
     : undefined;
