@@ -8,19 +8,33 @@ function toPost(channel: Channel): Post {
     link: channelLink(channel.id),
     image: desktopLogoUrl(channel.image),
     aspectRatio: 4 / 3,
-    tag: channel.groups[0] || "Live TV",
+    tag: channel.category || channel.groups[0] || "Live TV",
     cornerTag: "LIVE",
   };
 }
 
-function selectedGroup(filter?: string): string | undefined {
-  if (!filter || !filter.startsWith("group:")) return undefined;
-  const value = filter.slice(6);
+type ChannelFilter =
+  | { kind: "category"; value: string }
+  | { kind: "language"; value: string };
+
+function decodeFilterValue(value: string): string {
   try {
     return decodeURIComponent(value);
   } catch {
     return value;
   }
+}
+
+function selectedFilter(filter?: string): ChannelFilter | undefined {
+  if (!filter || filter === "all" || filter === "All Channels") return undefined;
+  const separator = filter.indexOf(":");
+  if (separator < 0) return { kind: "category", value: filter.trim() };
+  const kind = filter.slice(0, separator).toLowerCase();
+  const value = decodeFilterValue(filter.slice(separator + 1)).trim();
+  if (!value) return undefined;
+  if (kind === "language") return { kind: "language", value };
+  if (kind === "group" || kind === "category") return { kind: "category", value };
+  return { kind: "category", value: filter.trim() };
 }
 
 export async function getPosts({
@@ -34,10 +48,15 @@ export async function getPosts({
   providerContext: ProviderContext;
   signal?: AbortSignal;
 }): Promise<Post[]> {
-  const group = selectedGroup(filter);
-  const items = (await channels(providerContext, signal)).filter((item) =>
-    !group || item.groups.includes(group)
-  );
+  const selected = selectedFilter(filter);
+  const items = (await channels(providerContext, signal)).filter((item) => {
+    if (!selected) return true;
+    if (selected.kind === "language") {
+      return item.language.toLocaleLowerCase() === selected.value.toLocaleLowerCase();
+    }
+    return item.category.toLocaleLowerCase() === selected.value.toLocaleLowerCase() ||
+      item.groups.some((group) => group.toLocaleLowerCase() === selected.value.toLocaleLowerCase());
+  });
   const offset = (Math.max(1, page) - 1) * 40;
   return items.slice(offset, offset + 40).map(toPost);
 }
@@ -55,10 +74,17 @@ export async function getSearchPosts({
 }): Promise<Post[]> {
   const query = String(searchQuery || "").trim().toLowerCase();
   if (!query) return [];
-  const matched = (await channels(providerContext, signal)).filter((channel) =>
-    channel.title.toLowerCase().includes(query) ||
-    channel.groups.some((group) => group.toLowerCase().includes(query))
-  );
+  const matched = (await channels(providerContext, signal)).filter((channel) => {
+    const searchable = [
+      channel.title,
+      channel.apiId,
+      channel.category,
+      channel.language,
+      ...channel.tags,
+      ...channel.groups,
+    ].join(" ").toLowerCase();
+    return searchable.includes(query);
+  });
   const offset = (Math.max(1, page) - 1) * 40;
   return matched.slice(offset, offset + 40).map(toPost);
 }
