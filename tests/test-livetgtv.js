@@ -33,6 +33,20 @@ const playlistFixture = [
   "#EXTVLCOPT:http-user-agent=Vega Test Player/1.0",
   '#EXTHTTP:{"cookie":"session=aajtak"}',
   "https://cdn.example.test/aajtak/live.m3u8?token=live",
+  '#EXTINF:-1 tvg-id="2948" tvg-name="Zee Zest HD" tvg-logo="https://cdn.example.test/logos/zee-zest-lifestyle.png" group-title="Lifestyle", Zee Zest HD',
+  "#KODIPROP:inputstream.adaptive.manifest_type=mpd",
+  "#KODIPROP:inputstream.adaptive.license_type=clearkey",
+  "#KODIPROP:inputstream.adaptive.license_key=" + keyId + ":" + key,
+  "#EXTVLCOPT:http-user-agent=Provider One/1.0",
+  '#EXTHTTP:{"cookie":"provider=one"}',
+  "https://provider-one.example.test/zee-zest/index.mpd",
+  '#EXTINF:-1 tvg-id="2757" tvg-name="Zee Zest HD" tvg-logo="https://cdn.example.test/logos/zee-zest-movies.png" group-title="Movies", Zee Zest HD',
+  "#KODIPROP:inputstream.adaptive.manifest_type=mpd",
+  "#KODIPROP:inputstream.adaptive.license_type=clearkey",
+  "#KODIPROP:inputstream.adaptive.license_key=" + keyId + ":" + key,
+  "#EXTVLCOPT:http-user-agent=Provider Two/2.0",
+  '#EXTHTTP:{"cookie":"provider=two"}',
+  "https://provider-two.example.test/zee-zest/index.mpd",
   ""
 ].join("\n");
 
@@ -62,7 +76,7 @@ function makeContext() {
 
 (async () => {
   const parsed = parsePlaylist(playlistFixture);
-  assert.equal(parsed.length, 3);
+  assert.equal(parsed.length, 4, "different tvg-id entries for the same channel should merge into one card");
   assert.equal(parsed[0].tvgId, "476");
   assert.equal(parsed[0].title, "Sony Max HD");
   assert.equal(parsed[0].image, "https://cdn.example.test/logos/Sony_MAX.png");
@@ -77,6 +91,17 @@ function makeContext() {
   });
   assert.equal(parsed[2].sources[0].type, "m3u8");
   assert.equal(parsed[2].sources[0].drm, undefined);
+  const zeeZest = parsed.find((channel) => channel.title === "Zee Zest HD");
+  assert.ok(zeeZest);
+  assert.deepEqual(zeeZest.tvgIds, ["2948", "2757"]);
+  assert.deepEqual(zeeZest.groups, ["Lifestyle", "Movies"]);
+  assert.deepEqual(zeeZest.logos, [
+    "https://cdn.example.test/logos/zee-zest-lifestyle.png",
+    "https://cdn.example.test/logos/zee-zest-movies.png",
+  ]);
+  assert.equal(zeeZest.sources.length, 2, "alternate provider entries with different IDs must remain playable");
+  assert.equal(zeeZest.sources[0].headers.Cookie, "provider=one");
+  assert.equal(zeeZest.sources[1].headers.Cookie, "provider=two");
   assert.throws(() => parsePlaylist("#EXTM3U\n# no channels"), /no valid channel entries/);
 
   const context = makeContext();
@@ -85,7 +110,7 @@ function makeContext() {
     page: 1,
     providerContext: context.context,
   });
-  assert.equal(posts.length, 3);
+  assert.equal(posts.length, 4);
   assert.equal(posts[0].title, "Sony Max HD");
   assert.equal(posts[0].image, "https://cdn.example.test/logos/Sony_MAX.png");
   assert.equal(posts[0].tag, "Movies");
@@ -96,11 +121,15 @@ function makeContext() {
     filter: "group:Movies",
     providerContext: context.context,
   });
-  assert.deepEqual(movies.map((item) => item.title), ["Sony Max HD", "Zee Cinema HD"]);
+  assert.deepEqual(movies.map((item) => item.title), ["Sony Max HD", "Zee Cinema HD", "Zee Zest HD"]);
   assert.equal((await getPosts({
     filter: "language:News",
     providerContext: context.context,
   }))[0].title, "Aaj Tak");
+  assert.deepEqual((await getPosts({
+    filter: "group:Lifestyle",
+    providerContext: context.context,
+  })).map((item) => item.title), ["Zee Zest HD"]);
 
   const searched = await getSearchPosts({
     searchQuery: "sony max",
@@ -150,6 +179,24 @@ function makeContext() {
   assert.equal(aajTak[0].headers.Cookie, "session=aajtak");
   assert.equal(aajTak[0].drm, undefined);
 
+  const zeeZestPost = posts.find((post) => post.title === "Zee Zest HD");
+  assert.ok(zeeZestPost);
+  const zeeZestStreams = await getStream({
+    link: zeeZestPost.link,
+    type: "movie",
+    providerContext: context.context,
+  });
+  assert.equal(zeeZestStreams.length, 2);
+  assert.equal(zeeZestStreams[0].headers.Cookie, "provider=one");
+  assert.equal(zeeZestStreams[1].headers.Cookie, "provider=two");
+  // Old item links remain resolvable after grouping IDs into one channel.
+  const oldIdStreams = await getStream({
+    link: "livetgtv://channel/" + encodeURIComponent("2757:zee zest hd"),
+    type: "movie",
+    providerContext: context.context,
+  });
+  assert.equal(oldIdStreams.length, 2);
+
   const downloadStreams = await getStream({
     link: posts[0].link,
     type: "movie",
@@ -168,8 +215,8 @@ function makeContext() {
     "catalogue, metadata and playback must only fetch the public M3U playlist");
 
   const onlyChannels = await channels(context.context);
-  assert.equal(onlyChannels.length, 3);
-  console.log("LiveTGTV M3U catalogue, logos, groups, HLS/DASH, per-channel headers, cookies, ClearKey and fresh playback tests passed.");
+  assert.equal(onlyChannels.length, 4);
+  console.log("LiveTGTV M3U tests passed: canonical channel grouping, alternate providers, logos, categories, HLS/DASH, per-source headers/cookies, ClearKey, old links and fresh playback.");
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;
