@@ -166,7 +166,11 @@ function responseForPlayer(url, config) {
   assert.equal(config.urls.length, 1);
   assert.equal(config.backups.length, 1);
   assert.deepEqual(config.clearKeys, { [keyId]: key });
-  assert.equal(signedPlayerUrl(config.urls[0], cookie), config.urls[0] + "?" + cookie);
+  assert.equal(signedPlayerUrl(config.urls[0], cookie), config.urls[0],
+    "the API source URL must remain intact when a separate CDN cookie is supplied");
+  assert.equal(signedPlayerUrl("https://cdn.example.test/live.mpd?token=already-signed", cookie),
+    "https://cdn.example.test/live.mpd?token=already-signed",
+    "signed query parameters must never be replaced by a cookie");
   assert.equal(signedPlayerUrl(config.urls[0], undefined), config.urls[0]);
 
   const context = makeContext(async (url, requestConfig) => {
@@ -236,7 +240,7 @@ function responseForPlayer(url, config) {
   assert.equal(new URL(context.calls[beforePlayback].url, website).pathname, new URL(CHANNELS_API + "/jo-1132").pathname);
   assert.equal(streams.length, 2, "primary and iframe backup streams must be exposed");
   assert.equal(streams[0].type, "mpd");
-  assert.equal(streams[0].link, config.urls[0] + "?" + cookie);
+  assert.equal(streams[0].link, config.urls[0], "playback must preserve the exact signed manifest URL returned by the site");
   assert.equal(streams[0].headers.Cookie, cookie);
   assert.equal(streams[0].headers.Referer, website + "/embed/jo-1132");
   assert.deepEqual(JSON.parse(JSON.stringify(streams[0].drm)), {
@@ -245,7 +249,7 @@ function responseForPlayer(url, config) {
   });
   assert.equal(streams[1].type, "m3u8");
   assert.equal(streams[1].server.startsWith("TG TV • Backup 1"), true);
-  assert.equal(streams[1].link, "https://backup.example.test/starplus.m3u8?" + cookie);
+  assert.equal(streams[1].link, "https://backup.example.test/starplus.m3u8", "backup signed URLs must also remain unchanged");
 
   // Direct public V1 sources are self-authenticating signed URLs. Do not attach
   // Origin/Referer headers: Vega routes header-bearing HLS streams via a proxy.
