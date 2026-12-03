@@ -12,6 +12,7 @@ on:
       - "tests/test-multi-stream.js"
       - "tests/test-multi-catalog.js"
       - "tests/test-livetgtv.js"
+      - "tests/test-hdplay4u.js"
       - ".github/workflows/build.yml"
   push:
     branches:
@@ -26,6 +27,7 @@ on:
       - "tests/test-multi-stream.js"
       - "tests/test-multi-catalog.js"
       - "tests/test-livetgtv.js"
+      - "tests/test-hdplay4u.js"
       - ".github/workflows/build.yml"
   workflow_dispatch:
 
@@ -62,6 +64,11 @@ jobs:
           test -s dist/livetgtv/meta.js
           test -s dist/livetgtv/stream.js
           test -s dist/livetgtv/catalog.js
+          test -s dist/hdplay4u/catalog.js
+          test -s dist/hdplay4u/posts.js
+          test -s dist/hdplay4u/meta.js
+          test -s dist/hdplay4u/stream.js
+          test -s dist/hdplay4u/episodes.js
       - name: Run MultiMovies episode regression tests
         run: node tests/test-multi.js
       - name: Run MultiMovies stream regression tests
@@ -70,9 +77,11 @@ jobs:
         run: node tests/test-multi-catalog.js
       - name: Run LiveTGTV iframe player regression tests
         run: node tests/test-livetgtv.js
+      - name: Run HDPlay4U provider regression tests
+        run: node tests/test-hdplay4u.js
       - name: Validate generated JavaScript syntax
         run: |
-          for file in dist/multi/catalog.js dist/multi/posts.js dist/multi/meta.js dist/multi/episodes.js dist/multi/stream.js dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/stream.js; do
+          for file in dist/multi/catalog.js dist/multi/posts.js dist/multi/meta.js dist/multi/episodes.js dist/multi/stream.js dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/stream.js dist/hdplay4u/catalog.js dist/hdplay4u/posts.js dist/hdplay4u/meta.js dist/hdplay4u/episodes.js dist/hdplay4u/stream.js; do
             node --check "$file"
           done
       - name: Publish generated provider bundles
@@ -95,22 +104,23 @@ jobs:
         run: |
           MULTI_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'multi').version")"
           LIVETGTV_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'livetgtv').version")"
-          TAG="vega-providers-multi-${MULTI_VERSION}-livetgtv-${LIVETGTV_VERSION}"
+          HDPLAY4U_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'hdplay4u').version")"
+          TAG="vega-providers-multi-${MULTI_VERSION}-livetgtv-${LIVETGTV_VERSION}-hdplay4u-${HDPLAY4U_VERSION}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists."
             exit 0
           fi
           gh release create "$TAG" \
             --target "$(git rev-parse HEAD)" \
-            --title "MultiMovies ${MULTI_VERSION} + LiveTGTV ${LIVETGTV_VERSION}" \
+            --title "MultiMovies ${MULTI_VERSION} + HDPlay4U ${HDPLAY4U_VERSION} + LiveTGTV ${LIVETGTV_VERSION}" \
             --notes "## Provider updates
 
           **MultiMovies ${MULTI_VERSION}**
           - Fixes missing home-feed posters caused by lazy-loaded image placeholders.
-          - Supports data-original, responsive srcset/picture sources, and CSS background posters.
+          - Supports responsive poster sources and discovers the active embedded player on current episode pages.
 
           **LiveTGTV ${LIVETGTV_VERSION}**
           - Preserves signed stream manifest URLs returned by the LiveTGTV site.
           - Keeps separately supplied CDN cookies in request headers instead of overwriting signed URL query parameters.
 
-          Both provider bundles are generated and regression-tested by this workflow."
+          **HDPlay4U ${HDPLAY4U_VERSION}**\n          - Adds catalog search, series metadata, season and episode navigation, and public skip-interval metadata.\n          - Uses native HLS/DASH/MP4 sources only when the site exposes a direct URL; sealed values are not treated as playable media.\n\n          All provider bundles are generated and regression-tested by this workflow."

@@ -2,10 +2,19 @@
   {
     "display_name": "MultiMovies",
     "value": "multi",
-    "version": "1.6.30",
+    "version": "1.6.31",
     "icon": "https://m1.multimovies.courses/assets/img/logo.png",
     "type": "global",
     "hasSettings": true,
+    "disabled": false
+  },
+  {
+    "display_name": "HDPlay4U",
+    "value": "hdplay4u",
+    "version": "1.0.0",
+    "icon": "https://hdplay4u.tv/favicon.ico",
+    "type": "global",
+    "hasSettings": false,
     "disabled": false
   },
   {

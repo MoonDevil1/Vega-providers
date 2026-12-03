@@ -1,7 +1,7 @@
 {
   "name": "vega-providers",
   "version": "1.0.0",
-  "description": "Community providers for Vega: MultiMovies and LiveTGTV",
+  "description": "Community providers for Vega: MultiMovies, HDPlay4U and LiveTGTV",
   "license": "ISC",
   "author": "",
   "type": "commonjs",
@@ -18,7 +18,7 @@
     "dev:auto": "concurrently \"nodemon --watch providers --ext ts --exec \\\"npm run build:dev\\\"\" \"npm run dev\"",
     "auto": "node auto-dev.js",
     "start": "npm run build && npm run dev",
-    "test:unit": "node tests/test-livetgtv.js && node tests/test-multi.js && node tests/test-multi-stream.js && node tests/test-multi-catalog.js",
+    "test:unit": "node tests/test-livetgtv.js && node tests/test-multi.js && node tests/test-multi-stream.js && node tests/test-multi-catalog.js && node tests/test-hdplay4u.js",
     "test:integration": "node tests/test-providers.js"
   },
   "devDependencies": {

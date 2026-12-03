@@ -194,10 +194,48 @@ function parseWatchConfigServers(html: string): ServerEntry[] {
       all.findIndex((other) => other.url === item.url) === index);
 }
 
+
+function parsePrimaryEmbedServers(html: string, cheerio: any): ServerEntry[] {
+  const out: ServerEntry[] = [];
+  const seen = new Set<string>();
+  const add = (rawUrl: string, rawName: string) => {
+    let url = "";
+    try { url = new URL(String(rawUrl || "").replace(/&amp;/g, "&").trim(), REFERER).toString(); } catch { return; }
+    if (!/^https?:\/\//i.test(url) || seen.has(url)) return;
+    seen.add(url);
+    out.push({ id: "primary-embed", name: String(rawName || "Cineverse").trim(), url, index: -1 });
+  };
+  try {
+    const $ = cheerio.load(html);
+    for (const selector of [
+      "#mainPlayerIframe[src]",
+      "#playerStage .player-iframe[src]",
+      "#cinejoyPlayerArea .player-iframe[src]",
+      ".player-iframe[data-original-tag='iframe'][src]",
+    ]) {
+      $(selector).each((_i: number, node: any) => {
+        const el = $(node);
+        add(el.attr("src"), el.attr("data-server-name") || el.attr("data-server") || el.attr("title") || "Cineverse");
+      });
+    }
+  } catch {}
+  const tags = html.match(/<[^>]*>/g) || [];
+  for (const tag of tags) {
+    if (!/\bid\s*=\s*["']mainPlayerIframe["']/i.test(tag) &&
+        !/\bclass\s*=\s*["'][^"']*\bplayer-iframe\b/i.test(tag) &&
+        !/\bdata-original-tag\s*=\s*["']iframe["']/i.test(tag)) continue;
+    const src = tag.match(/\bsrc\s*=\s*(["'])(.*?)\1/i)?.[2] || "";
+    const name = tag.match(/\bdata-server-name\s*=\s*(["'])(.*?)\1/i)?.[2] || "Cineverse";
+    add(src, name);
+  }
+  return out;
+}
+
 function parseServers(html: string, cheerio: any): ServerEntry[] {
   // initialServers may contain only the initially selected mirror. Merge it
   // with every server button in the rendered page and the raw HTML fallback.
   const list = [
+    ...parsePrimaryEmbedServers(html, cheerio),
     ...parseWatchConfigServers(html),
     ...parseServersCheerio(html, cheerio),
     ...parseServersRegex(html),
