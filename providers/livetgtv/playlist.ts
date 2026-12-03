@@ -14,8 +14,10 @@ export interface PlaylistSource {
 export interface Channel {
   id: string;
   tvgId: string;
+  tvgIds: string[];
   title: string;
   image: string;
+  logos: string[];
   category: string;
   tags: string[];
   groups: string[];
@@ -53,7 +55,8 @@ function normalizeName(value: string): string {
 }
 
 function channelIdentity(tvgId: string, title: string): string {
-  return (tvgId || "name") + ":" + normalizeName(title);
+  const normalized = normalizeName(title);
+  return normalized ? "name:" + normalized : "id:" + tvgId;
 }
 
 function readAttribute(value: string, name: string): string {
@@ -195,6 +198,8 @@ function addEntry(
 ): void {
   if (!raw || !raw.urls.length) return;
   const title = raw.tvgName || raw.displayName || raw.tvgId || "Live TV";
+  // The same channel may be listed by more than one upstream provider with
+  // different tvg-id values. Use its normalized display name as the card key.
   const id = channelIdentity(raw.tvgId, title);
   const category = raw.group || "Other";
   const clearKeys = /clearkey/i.test(raw.licenseType) || raw.licenseKey
@@ -212,9 +217,18 @@ function addEntry(
   }));
   const existing = result.get(id);
   if (existing) {
+    if (raw.tvgId && !existing.tvgIds.includes(raw.tvgId)) {
+      existing.tvgIds.push(raw.tvgId);
+    }
+    if (raw.logo && !existing.logos.includes(raw.logo)) {
+      existing.logos.push(raw.logo);
+    }
     existing.groups = Array.from(new Set([...existing.groups, category]));
     existing.tags = Array.from(new Set([...existing.tags, category]));
     if (!existing.image && raw.logo) existing.image = raw.logo;
+
+    // Do not discard alternate provider URLs or provider-specific auth/DRM.
+    // Exact duplicate records are collapsed to avoid duplicate server buttons.
     const seen = new Set(existing.sources.map((source) =>
       JSON.stringify([source.url, source.headers || null, source.drm || null])
     ));
@@ -231,8 +245,10 @@ function addEntry(
   result.set(id, {
     id,
     tvgId: raw.tvgId,
+    tvgIds: raw.tvgId ? [raw.tvgId] : [],
     title,
     image: raw.logo,
+    logos: raw.logo ? [raw.logo] : [],
     category,
     tags: [category],
     groups: [category],
@@ -400,7 +416,9 @@ export async function findChannel(
   const separator = id.indexOf(":");
   const tvgId = separator < 0 ? id : id.slice(0, separator);
   const title = separator < 0 ? "" : normalizeName(id.slice(separator + 1));
-  const matches = all.filter((channel) => channel.tvgId === tvgId);
+  const matches = all.filter((channel) =>
+    channel.tvgId === tvgId || channel.tvgIds.includes(tvgId)
+  );
   const exactTitle = matches.find((channel) => normalizeName(channel.title) === title);
   if (exactTitle) return exactTitle;
   if (matches.length === 1) return matches[0];
