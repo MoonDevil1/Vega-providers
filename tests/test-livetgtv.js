@@ -233,7 +233,7 @@ function responseForPlayer(url, config) {
     providerContext: context.context,
   });
   assert.equal(context.calls.length, beforePlayback + 1);
-  assert.equal(new URL(context.calls[beforePlayback].url, website).pathname, CHANNELS_API + "/jo-1132");
+  assert.equal(new URL(context.calls[beforePlayback].url, website).pathname, new URL(CHANNELS_API + "/jo-1132").pathname);
   assert.equal(streams.length, 2, "primary and iframe backup streams must be exposed");
   assert.equal(streams[0].type, "mpd");
   assert.equal(streams[0].link, config.urls[0] + "?" + cookie);
