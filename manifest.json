@@ -9,9 +9,9 @@
     "disabled": false
   },
   {
-    "display_name": "LiveTGTV V1",
+    "display_name": "LiveTGTV",
     "value": "livetgtv",
-    "version": "1.4.4",
+    "version": "1.5.0",
     "icon": "https://wsrv.nl/?url=https%3A%2F%2Flivetgtv.lovable.app%2Ffavicon.ico&w=512&h=512&fit=contain&output=png",
     "type": "global",
     "disabled": false
