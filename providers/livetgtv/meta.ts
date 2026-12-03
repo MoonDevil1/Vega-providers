@@ -25,7 +25,7 @@ export async function getMeta({
     synopsis: "Watch " + channel.title + " live.",
     imdbId: "",
     type: "movie",
-    tags: ["Live TV", ...groups],
+    tags: Array.from(new Set(["Live TV", ...groups, ...(channel.language ? [channel.language] : [])])),
     webUrl: website,
     linkList: [{
       title: "Live TV",
