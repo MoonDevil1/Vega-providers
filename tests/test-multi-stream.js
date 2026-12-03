@@ -500,6 +500,43 @@ async function main() {
   assert.ok(!vidoutMasterStreams.some((stream) => stream.link === vidoutMaster),
     "VIDOUT master must be expanded when it contains a thumbnail-only variant");
 
+
+  // Live MultiMovies now mounts the primary Cineverse iframe as a DIV with
+  // src=. This is the real markup shape on the Panchayat S01E01 page.
+  const primaryEmbedUrl = "https://rozgarlelo.modiplay.xyz/embed/tmdb/tv?id=101352&s=1&e=1";
+  const primaryMirrorUrl = "https://bingr.example.test/e/panchayat-s01e01";
+  const primaryMediaUrl = "https://cdn.example.test/panchayat/s01e01/master.m3u8";
+  const primaryPlayerHtml =
+    '<div id="playerStage"><div class="player-iframe" id="mainPlayerIframe" data-original-tag="iframe" src="' +
+    primaryEmbedUrl + '"></div></div>';
+  let primaryMirrorFetched = false;
+  const primaryEmbedContext = {
+    axios: {
+      async get(url) {
+        if (url === episodeUrl) return { data: primaryPlayerHtml, status: 200, headers: {} };
+        if (url === primaryEmbedUrl) return {
+          data: '<div class="srv-item" data-url="' + primaryMirrorUrl + '" data-platform="bingr" data-pname="Bingr"></div>',
+          status: 200, headers: {},
+        };
+        if (url === primaryMirrorUrl) {
+          primaryMirrorFetched = true;
+          return { data: '<script>var directSrc="' + primaryMediaUrl + '";</script>', status: 200, headers: {} };
+        }
+        throw new Error("Unexpected primary player test URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const primaryEmbedStreams = await getStream({
+    link: episodeUrl,
+    type: "tv",
+    signal: new AbortController().signal,
+    providerContext: primaryEmbedContext,
+  });
+  assert.ok(primaryMirrorFetched, "primary DIV iframe src must be discovered and passed to Cineverse extraction");
+  assert.ok(primaryEmbedStreams.some((stream) => stream.link === primaryMediaUrl && stream.type === "m3u8"),
+    "MultiMovies primary player must resolve the Panchayat episode to its public HLS URL");
+
   console.log("MultiMovies playable-media-only regression tests passed");
 }
 
