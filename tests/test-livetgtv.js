@@ -5,14 +5,12 @@ const { getStream } = require("../dist/livetgtv/stream");
 const { catalog, genres, channels, parseChannelsApi } = require("../dist/livetgtv/catalog");
 const {
   website,
-  playerConfigFunctionId,
   decodeSiteResponseNode,
   parseSitePlayerResponse,
   signedPlayerUrl,
 } = require("../dist/livetgtv/catalog");
 
 const CHANNELS_API = website + "/api/public/channels";
-const PLAYER_FN = website + "/_serverFn/" + playerConfigFunctionId;
 const SITE_ICON = "https://wsrv.nl/?url=https%3A%2F%2Flivetgtv.lovable.app%2Ffavicon.ico&w=512&h=512&fit=contain&output=png";
 const keyId = "a".repeat(32);
 const key = "b".repeat(32);
@@ -131,10 +129,8 @@ function absolute(url) {
 function responseForPlayer(url, config) {
   const parsed = new URL(url, website);
   assert.equal(parsed.origin, website);
-  assert.equal(parsed.pathname, new URL(PLAYER_FN).pathname);
-  assert.equal(parsed.searchParams.has("payload"), true);
-  assert.equal(config.headers["x-tsr-serverFn"], "true");
-  assert.equal(config.headers.Referer, website + "/embed/jo-1132");
+  assert.equal(parsed.pathname, new URL(CHANNELS_API + "/jo-1132").pathname);
+  assert.equal(config.headers.Referer, website + "/watch/jo-1132");
   return { data: sitePlayerResponse };
 }
 
@@ -155,6 +151,16 @@ function responseForPlayer(url, config) {
   assert.equal(decoded.result.urls[0], "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Plus_HD/WDVLive/index.mpd");
   assert.equal(decoded.result.clearKeys[keyId], key);
 
+  const directConfig = parseSitePlayerResponse({
+    id: "sd-AndTV.in",
+    name: "&TV",
+    sources: ["https://streams.example.test/andtv.m3u8?sig=site"],
+    drm: { type: "clearkey", keyId, key },
+  });
+  assert.equal(directConfig.id, "sd-AndTV.in");
+  assert.deepEqual(directConfig.urls, ["https://streams.example.test/andtv.m3u8?sig=site"]);
+  assert.deepEqual(directConfig.clearKeys, { [keyId]: key });
+
   const config = parseSitePlayerResponse(sitePlayerResponse);
   assert.equal(config.id, "jo-1132");
   assert.equal(config.urls.length, 1);
@@ -164,9 +170,20 @@ function responseForPlayer(url, config) {
   assert.equal(signedPlayerUrl(config.urls[0], undefined), config.urls[0]);
 
   const context = makeContext(async (url, requestConfig) => {
-    const resolved = absolute(url);
-    if (resolved === CHANNELS_API) return { data: catalogueFixture };
-    if (resolved.startsWith(PLAYER_FN)) return responseForPlayer(url, requestConfig);
+    const parsed = new URL(url, website);
+    if (parsed.pathname === "/api/public/channels") {
+      const q = (parsed.searchParams.get("q") || "").toLowerCase();
+      const category = parsed.searchParams.get("category");
+      const language = (parsed.searchParams.get("lang") || "").toLowerCase();
+      let items = catalogueFixture.channels;
+      if (q) items = items.filter((channel) => channel.name.toLowerCase().includes(q));
+      if (category) items = items.filter((channel) => channel.category === category);
+      if (language) items = items.filter((channel) => channel.language.toLowerCase() === language);
+      return { data: { ...catalogueFixture, count: items.length, channels: items } };
+    }
+    if (parsed.pathname === "/api/public/channels/jo-1132") {
+      return responseForPlayer(url, requestConfig);
+    }
     throw new Error("Unexpected request: " + url);
   });
 
@@ -193,14 +210,16 @@ function responseForPlayer(url, config) {
     filter: "language:Hindi",
     providerContext: context.context,
   })).length, 3);
+  const searched = await getSearchPosts({
+    searchQuery: "Star",
+    providerContext: context.context,
+  });
+  assert.equal(searched.length, 2);
+  assert.equal(searched[0].title, "Star Plus HD");
   assert.equal((await getSearchPosts({
     searchQuery: "zee",
     providerContext: context.context,
   }))[0].title, "Zee Cinema HD");
-  assert.equal((await getSearchPosts({
-    searchQuery: "Hindi",
-    providerContext: context.context,
-  })).length, 3);
 
   const meta = await getMeta({ link: posts[0].link, providerContext: context.context });
   assert.equal(meta.title, "Star Plus HD");
@@ -214,7 +233,7 @@ function responseForPlayer(url, config) {
     providerContext: context.context,
   });
   assert.equal(context.calls.length, beforePlayback + 1);
-  assert.equal(new URL(context.calls[beforePlayback].url, website).pathname, new URL(PLAYER_FN).pathname);
+  assert.equal(new URL(context.calls[beforePlayback].url, website).pathname, new URL(CHANNELS_API + "/jo-1132").pathname);
   assert.equal(streams.length, 2, "primary and iframe backup streams must be exposed");
   assert.equal(streams[0].type, "mpd");
   assert.equal(streams[0].link, config.urls[0] + "?" + cookie);
@@ -240,8 +259,14 @@ function responseForPlayer(url, config) {
   assert.equal(channelCalls.length, 1, "the site directory should be cached");
   assert.equal(context.calls.some((entry) => entry.url.includes(".m3u")), false,
     "no M3U playlist endpoint may be called for catalogue or playback");
-  assert.equal(context.calls.some((entry) => absolute(entry.url).includes("/_serverFn/")), true,
-    "playback must call the same server function as TG TV's iframe player");
+  assert.equal(context.calls.some((entry) => absolute(entry.url).includes("/_serverFn/")), false,
+    "playback must use the documented public channel details API");
+  assert.equal(context.calls.some((entry) => new URL(entry.url, website).searchParams.get("q") === "star"), true,
+    "search must use the website's q endpoint");
+  assert.equal(context.calls.some((entry) => new URL(entry.url, website).searchParams.get("category") === "Movies"), true,
+    "category browsing must use the website category endpoint");
+  assert.equal(context.calls.some((entry) => new URL(entry.url, website).searchParams.get("lang") === "hindi"), true,
+    "language browsing must use the website language endpoint");
 
   const emptyContext = makeContext(async (url) => {
     if (url === CHANNELS_API) return { data: { channels: [] } };

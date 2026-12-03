@@ -1,5 +1,5 @@
 import { Post, ProviderContext } from "../types";
-import { Channel, channelLink, channels } from "./site";
+import { Channel, channelLink, channels, channelsByCategory, channelsByLanguage, searchChannels } from "./site";
 import { desktopLogoUrl } from "./logo";
 
 function toPost(channel: Channel): Post {
@@ -49,14 +49,11 @@ export async function getPosts({
   signal?: AbortSignal;
 }): Promise<Post[]> {
   const selected = selectedFilter(filter);
-  const items = (await channels(providerContext, signal)).filter((item) => {
-    if (!selected) return true;
-    if (selected.kind === "language") {
-      return item.language.toLocaleLowerCase() === selected.value.toLocaleLowerCase();
-    }
-    return item.category.toLocaleLowerCase() === selected.value.toLocaleLowerCase() ||
-      item.groups.some((group) => group.toLocaleLowerCase() === selected.value.toLocaleLowerCase());
-  });
+  const items = !selected
+    ? await channels(providerContext, signal)
+    : selected.kind === "language"
+      ? await channelsByLanguage(selected.value, providerContext, signal)
+      : await channelsByCategory(selected.value, providerContext, signal);
   const offset = (Math.max(1, page) - 1) * 40;
   return items.slice(offset, offset + 40).map(toPost);
 }
@@ -74,17 +71,7 @@ export async function getSearchPosts({
 }): Promise<Post[]> {
   const query = String(searchQuery || "").trim().toLowerCase();
   if (!query) return [];
-  const matched = (await channels(providerContext, signal)).filter((channel) => {
-    const searchable = [
-      channel.title,
-      channel.apiId,
-      channel.category,
-      channel.language,
-      ...channel.tags,
-      ...channel.groups,
-    ].join(" ").toLowerCase();
-    return searchable.includes(query);
-  });
+  const matched = await searchChannels(query, providerContext, signal);
   const offset = (Math.max(1, page) - 1) * 40;
   return matched.slice(offset, offset + 40).map(toPost);
 }

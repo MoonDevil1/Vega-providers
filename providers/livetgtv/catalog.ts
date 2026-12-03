@@ -5,7 +5,6 @@ import {
   decodeSiteResponseNode,
   parseSitePlayerResponse,
   signedPlayerUrl,
-  playerConfigFunctionId,
   website,
 } from "./site";
 
@@ -34,6 +33,5 @@ export {
   decodeSiteResponseNode,
   parseSitePlayerResponse,
   signedPlayerUrl,
-  playerConfigFunctionId,
   website,
 };

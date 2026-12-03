@@ -15,8 +15,9 @@ Community providers for [Vega](https://github.com/vega-org/vega-app). This repos
 
 - Uses LiveTGTV's official V1 website channel directory at /api/public/channels as the only channel catalogue source; no M3U playlist is used.
 - Exposes V1 categories and language filters as static Vega catalogue entries, because Vega loads catalog and genres without a provider context.
-- Supports channel search across names, categories, languages, tags, and IDs, plus paginated category/language browsing and official site logos.
-- Resolves streams through the same LiveTGTV player server function used by its /watch and /embed pages, including site-provided backup servers and ClearKey metadata.
+- Supports channel search through the site's search API, category/language filtering, official channel IDs, names, categories, languages, tags, and logos.
+- Uses the site's `q`, `category`, and `lang` query parameters for search, category browsing, and language filters.
+- Resolves signed stream URLs and ClearKey metadata through the documented public `/api/public/channels/{id}` endpoint immediately before playback.
 - Does not bypass authentication or DRM; protected streams are returned only when the site supplies supported playback details.
 
 ## Install in Vega
