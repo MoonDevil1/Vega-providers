@@ -1,35 +1,39 @@
-import { Catalog, ProviderContext } from "../types";
-import { channels, parseChannelsApi } from "./site";
+import { Catalog } from "../types";
+import {
+  channels,
+  parseChannelsApi,
+  decodeSiteResponseNode,
+  parseSitePlayerResponse,
+  signedPlayerUrl,
+  playerConfigFunctionId,
+  website,
+} from "./site";
 
-export const catalog = async ({
-  providerContext,
-  signal,
-}: {
-  providerContext?: ProviderContext;
-  signal?: AbortSignal;
-} = {}): Promise<Catalog[]> => {
-  const all: Catalog[] = [{ title: "All Channels", filter: "all" }];
-  if (!providerContext) return all;
-  const groups = new Set<string>();
-  for (const channel of await channels(providerContext, signal)) {
-    for (const group of channel.groups) groups.add(group);
-  }
-  return all.concat(
-    Array.from(groups).sort((a, b) => a.localeCompare(b)).map((title) => ({
-      title,
-      filter: "group:" + encodeURIComponent(title),
-    })),
-  );
+// Vega invokes catalog and genres without providerContext. Keep these as
+// static V1 filters; channel records are fetched from the official site API
+// only when posts or search are requested.
+export const catalog: Catalog[] = [
+  { title: "All Channels", filter: "all" },
+  ...[
+    "Animation", "Auto", "Business", "Comedy", "Cooking", "Culture",
+    "Documentary", "Education", "Entertainment", "General", "Infotainment",
+    "Kids", "Legislative", "Lifestyle", "Live Sports", "Movies", "Music",
+    "News", "Other", "Religious", "Science", "Sports", "Weather",
+  ].map((title) => ({ title, filter: "group:" + encodeURIComponent(title) })),
+];
+
+export const genres: Catalog[] = [
+  "Assamese", "Bengali", "Bhojpuri", "English", "Gujarati", "Hindi",
+  "Kannada", "Malayalam", "Marathi", "Multi", "Odia", "Punjabi",
+  "Tamil", "Telugu", "Urdu",
+].map((title) => ({ title, filter: "language:" + encodeURIComponent(title) }));
+
+export {
+  channels,
+  parseChannelsApi,
+  decodeSiteResponseNode,
+  parseSitePlayerResponse,
+  signedPlayerUrl,
+  playerConfigFunctionId,
+  website,
 };
-
-export async function genres({
-  providerContext,
-  signal,
-}: {
-  providerContext: ProviderContext;
-  signal?: AbortSignal;
-}): Promise<Catalog[]> {
-  return (await catalog({ providerContext, signal })).slice(1);
-}
-
-export { channels, parseChannelsApi, decodeSiteResponseNode, parseSitePlayerResponse, signedPlayerUrl, playerConfigFunctionId, website } from "./site";
