@@ -111,6 +111,8 @@ jobs:
 
           **LiveTGTV $LIVETGTV_VERSION**
           - Uses the public extended M3U playlist as the only channel and stream source.
+          - Groups same-name channel records into one tile and retains separate provider URLs as selectable servers.
+          - Builds category filters dynamically from the complete playlist.
           - Preserves channel logos, categories, HLS/DASH types, per-channel user-agent/cookie headers, and playlist-provided ClearKey metadata.
           - Refreshes stream metadata from the playlist at playback time to avoid stale signed URLs and cookies.
           - Removes the site channel API and watch-page resolver dependency.

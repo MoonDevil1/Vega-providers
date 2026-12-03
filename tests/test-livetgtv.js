@@ -14,7 +14,7 @@ const keyId = "a".repeat(32);
 const key = "b".repeat(32);
 const playlistFixture = [
   "#EXTM3U",
-  '#EXTINF:-1 tvg-id="476" tvg-name="Sony Max HD" tvg-logo="https://cdn.example.test/logos/Sony\_MAX.png" group-title="Movies", Sony Max HD',
+  '#EXTINF:-1 tvg-id="476" tvg-name="Sony Max HD" tvg-logo="https://cdn.example.test/logos/Sony_MAX.png" group-title="Movies", Sony Max HD',
   "#KODIPROP:inputstream.adaptive.manifest_type=mpd",
   "#KODIPROP:inputstream.adaptive.license_type=clearkey",
   "#KODIPROP:inputstream.adaptive.license_key=" + keyId + ":" + key,
@@ -29,6 +29,15 @@ const playlistFixture = [
   "#EXTVLCOPT:http-user-agent=Vega Test Player/1.0",
   '#EXTHTTP:{"cookie":"session=zee"}',
   "https://cdn.example.test/zee/index.mpd",
+  // Same channel name, different tvg-id and source record: this is provider 2,
+  // not a second channel tile.
+  '#EXTINF:-1 tvg-id="166" tvg-name="Zee Cinema HD" tvg-logo="https://backup.example.test/logos/zee.png" group-title="Movies", Zee Cinema HD',
+  "#KODIPROP:inputstream.adaptive.manifest_type=mpd",
+  "#KODIPROP:inputstream.adaptive.license_type=clearkey",
+  "#KODIPROP:inputstream.adaptive.license_key=" + keyId + ":" + key,
+  "#EXTVLCOPT:http-user-agent=Vega Backup Player/1.0",
+  '#EXTHTTP:{"cookie":"session=zee-backup"}',
+  "https://backup.example.test/zee/index.mpd",
   '#EXTINF:-1 tvg-id="173" tvg-name="Aaj Tak" tvg-logo="https://cdn.example.test/logos/aajtak.png" group-title="News", Aaj Tak',
   "#EXTVLCOPT:http-user-agent=Vega Test Player/1.0",
   '#EXTHTTP:{"cookie":"session=aajtak"}',
@@ -62,12 +71,13 @@ function makeContext() {
 
 (async () => {
   const parsed = parsePlaylist(playlistFixture);
-  assert.equal(parsed.length, 3);
+  assert.equal(parsed.length, 3, "alternate provider records must not create duplicate channel tiles");
   assert.equal(parsed[0].tvgId, "476");
+  assert.deepEqual(parsed[0].tvgIds, ["476"]);
   assert.equal(parsed[0].title, "Sony Max HD");
   assert.equal(parsed[0].image, "https://cdn.example.test/logos/Sony_MAX.png");
   assert.equal(parsed[0].category, "Movies");
-  assert.equal(parsed[0].sources.length, 2, "multiple URLs in one M3U entry must be retained");
+  assert.equal(parsed[0].sources.length, 2, "multiple URLs inside one M3U entry must be retained");
   assert.equal(parsed[0].sources[0].type, "mpd");
   assert.equal(parsed[0].sources[0].headers["User-Agent"], "Vega Test Player/1.0");
   assert.equal(parsed[0].sources[0].headers.Cookie, "session=sony; token=playlist-cookie");
@@ -75,9 +85,35 @@ function makeContext() {
     type: "clearkey",
     clearKeys: { [keyId]: key },
   });
+
+  assert.equal(parsed[1].title, "Zee Cinema HD");
+  assert.deepEqual(parsed[1].tvgIds, ["165", "166"]);
+  assert.equal(parsed[1].sources.length, 2, "separate same-name playlist records must become provider choices");
+  assert.equal(parsed[1].sources[1].headers.Cookie, "session=zee-backup");
+  assert.equal(parsed[1].sources[1].drm.type, "clearkey");
+
   assert.equal(parsed[2].sources[0].type, "m3u8");
   assert.equal(parsed[2].sources[0].drm, undefined);
   assert.throws(() => parsePlaylist("#EXTM3U\n# no channels"), /no valid channel entries/);
+
+  // A real-world-sized fixture guards against accidentally truncating the
+  // 1,200+ channel playlist and verifies cross-record provider grouping.
+  const largeFixture = ["#EXTM3U"];
+  for (let index = 0; index < 1209; index++) {
+    const channelIndex = index < 1206 ? index : index - 1206;
+    const name = "Channel " + (channelIndex + 1);
+    largeFixture.push(
+      '#EXTINF:-1 tvg-id="' + (5000 + index) + '" tvg-name="' + name +
+        '" tvg-logo="https://cdn.example.test/' + channelIndex + '.png" group-title="Entertainment", ' + name,
+      "#KODIPROP:inputstream.adaptive.manifest_type=mpd",
+      "https://provider" + (index + 1) + ".example.test/channel.mpd"
+    );
+  }
+  const largeParsed = parsePlaylist(largeFixture.join("\n"));
+  assert.equal(largeParsed.length, 1206, "all 1,209 records should parse into 1,206 unique channels");
+  assert.equal(largeParsed[0].sources.length, 2);
+  assert.equal(largeParsed[1].sources.length, 2);
+  assert.equal(largeParsed[2].sources.length, 2);
 
   const context = makeContext();
   const posts = await getPosts({
@@ -139,6 +175,16 @@ function makeContext() {
   assert.equal(sonyStreams[1].server.includes("Server 2"), true);
   assert.equal(sonyStreams[1].link, "https://backup.example.test/sony/index.mpd?token=backup");
 
+  const zeeStreams = await getStream({
+    link: posts[1].link,
+    type: "movie",
+    providerContext: context.context,
+  });
+  assert.equal(zeeStreams.length, 2);
+  assert.equal(zeeStreams[1].link, "https://backup.example.test/zee/index.mpd");
+  assert.equal(zeeStreams[1].server.includes("backup.example.test"), true);
+  assert.equal(zeeStreams[1].headers.Cookie, "session=zee-backup");
+
   const aajTak = await getStream({
     link: posts[2].link,
     type: "movie",
@@ -159,17 +205,19 @@ function makeContext() {
   assert.equal(downloadStreams.length, 0,
     "ClearKey-protected live streams are not exposed as downloads");
 
-  assert.equal(Array.isArray(catalog), true);
-  assert.equal(Array.isArray(genres), true);
-  assert.equal(catalog[0].title, "All Channels");
-  assert.equal(catalog.some((item) => item.title === "Movies"), true);
-  assert.equal(genres.some((item) => item.title === "English"), true);
+  const dynamicCatalog = await catalog({ providerContext: context.context });
+  assert.equal(dynamicCatalog[0].title, "All Channels");
+  assert.equal(dynamicCatalog.some((item) => item.title === "Movies"), true);
+  assert.equal(dynamicCatalog.some((item) => item.title === "News"), true);
+  const dynamicGenres = await genres({ providerContext: context.context });
+  assert.equal(Array.isArray(dynamicGenres), true);
+
   assert.equal(context.calls.every((entry) => entry.url === playlistUrl), true,
     "catalogue, metadata and playback must only fetch the public M3U playlist");
 
   const onlyChannels = await channels(context.context);
   assert.equal(onlyChannels.length, 3);
-  console.log("LiveTGTV M3U catalogue, logos, groups, HLS/DASH, per-channel headers, cookies, ClearKey and fresh playback tests passed.");
+  console.log("LiveTGTV channel scale, alternate providers, dynamic categories, artwork metadata, HLS/DASH, headers, cookies, ClearKey and fresh playback tests passed.");
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;

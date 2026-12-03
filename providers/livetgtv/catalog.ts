@@ -1,4 +1,4 @@
-import { Catalog } from "../types";
+import { Catalog, ProviderContext } from "../types";
 import {
   channels,
   channelsByCategory,
@@ -8,7 +8,7 @@ import {
   playlistUrl,
 } from "./playlist";
 
-const categories = [
+const fallbackCategories = [
   "Entertainment", "Infotainment", "English", "Marathi", "Movies", "Telugu",
   "News", "Devotional", "Malayalam", "Music", "Business News", "Gujarati",
   "Sports", "Tamil", "Assamese", "Bhojpuri", "Odia", "Urdu", "Punjabi",
@@ -20,18 +20,51 @@ const languages = [
   "Marathi", "Nepali", "Odia", "Punjabi", "Tamil", "Telugu", "Urdu",
 ];
 
-export const catalog: Catalog[] = [
-  { title: "All Channels", filter: "all" },
-  ...categories.map((title) => ({
-    title,
-    filter: "group:" + encodeURIComponent(title),
-  })),
-];
+type CatalogParams = {
+  signal?: AbortSignal;
+  providerContext?: ProviderContext;
+};
 
-export const genres: Catalog[] = languages.map((title) => ({
-  title,
-  filter: "language:" + encodeURIComponent(title),
-}));
+async function getAvailableGroups(params?: CatalogParams): Promise<string[]> {
+  if (!params?.providerContext) return fallbackCategories;
+  try {
+    const items = await channels(params.providerContext, params.signal);
+    const groupNames: string[] = [];
+    for (const item of items) {
+      for (const group of item.groups) groupNames.push(group);
+    }
+    const groups = Array.from(new Set(groupNames))
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b));
+    return groups.length ? groups : fallbackCategories;
+  } catch {
+    return fallbackCategories;
+  }
+}
+
+/** Load the complete category list from the same playlist that powers the channel grid. */
+export async function catalog(params?: CatalogParams): Promise<Catalog[]> {
+  const groups = await getAvailableGroups(params);
+  return [
+    { title: "All Channels", filter: "all" },
+    ...groups.map((title) => ({
+      title,
+      filter: "group:" + encodeURIComponent(title),
+    })),
+  ];
+}
+
+/** Only offer language filters that actually occur in the current playlist. */
+export async function genres(params?: CatalogParams): Promise<Catalog[]> {
+  const groups = await getAvailableGroups(params);
+  const available = new Set(groups.map((group) => group.toLowerCase()));
+  return languages
+    .filter((title) => available.has(title.toLowerCase()))
+    .map((title) => ({
+      title,
+      filter: "language:" + encodeURIComponent(title),
+    }));
+}
 
 export {
   channels,

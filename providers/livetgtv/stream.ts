@@ -22,7 +22,15 @@ export async function getStream({
   const streams = channel.sources
     .filter((source) => !(isDownload && source.drm))
     .map((source, index) => ({
-      server: "LiveTGTV Playlist • Server " + (index + 1) + " • " + source.type.toUpperCase(),
+      server: "LiveTGTV Playlist • Server " + (index + 1) +
+        " • " + (() => {
+          try {
+            return new URL(source.url).hostname;
+          } catch {
+            return "Provider";
+          }
+        })() +
+        " • " + source.type.toUpperCase(),
       link: source.url,
       type: source.type,
       ...(source.headers ? { headers: source.headers } : {}),

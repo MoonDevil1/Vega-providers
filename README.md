@@ -14,7 +14,9 @@ Community providers for Vega. This repository currently publishes MultiMovies an
 ### LiveTGTV
 
 - Uses the public playlist endpoint at https://livetgtv.lovable.app/api/public/playlist.m3u as the only channel catalogue and stream source.
-- Parses every extended M3U channel entry, including tvg-id, tvg-name, tvg-logo, and group-title.
+- Parses the full 1,200+ entry extended M3U playlist, including tvg-id, tvg-name, tvg-logo, and group-title.
+- Groups exact same-name channel records into one channel tile while retaining each unique provider URL as a selectable Vega server, including records that use different tvg-id values.
+- Builds category and language filters from the current playlist rather than relying on a partial hard-coded category list.
 - Preserves per-channel HTTP user-agent and cookie metadata from EXT-VLCOPT and EXTHTTP tags.
 - Preserves HLS and DASH/MPD types and playlist-supplied ClearKey metadata for Vega's existing player.
 - Uses playlist categories for catalogue filters and local search; it does not call LiveTGTV channel APIs or watch-page resolvers.
@@ -36,7 +38,7 @@ Run npm ci, npm run build, and npm test to build and validate the provider bundl
 
 For the live, network-dependent provider smoke test, run npm run test:integration.
 
-The deterministic regression suite covers LiveTGTV M3U parsing, channel logos, group filters, per-channel headers and cookies, HLS/DASH stream metadata, playlist-provided ClearKey metadata, and fresh playback resolution, plus MultiMovies catalog, episode and stream extraction.
+The deterministic regression suite covers 1,200+ channel parsing, alternate-provider grouping across separate M3U records, channel logo metadata, dynamic category filters, per-channel headers and cookies, HLS/DASH stream metadata, playlist-provided ClearKey metadata, and fresh playback resolution, plus MultiMovies catalog, episode and stream extraction.
 
 ## Compatibility and limitations
 
