@@ -10,6 +10,17 @@ const listingPage =
   '<a class="poster-art" href="/movie/sample-title"><img src="/poster.jpg" alt="Sample Title"></a>' +
   '<div class="poster-caption"><a href="/movie/sample-title">Sample Title</a></div>' +
   '</article>';
+const tmdbMovieListingPage =
+  '<article class="poster-card">' +
+  '<a class="poster-art" href="/movie/tmdb-movie"><img src="https://image.tmdb.org/t/p/w500/movie-poster.jpg" alt="TMDB Movie"></a>' +
+  '<div class="poster-caption"><a href="/movie/tmdb-movie">TMDB Movie</a></div></article>';
+const tmdbSeriesListingPage =
+  '<article class="poster-card">' +
+  '<a class="poster-art" href="/series/tmdb-series"><img src="https://image.tmdb.org/t/p/w500/series-poster.jpg" alt="TMDB Series"></a>' +
+  '<div class="poster-caption"><a href="/series/tmdb-series">TMDB Series</a></div></article>';
+const heroListingPage =
+  '<article class="cinema-slide"><a class="button-light" href="/movie/hero-movie">Watch</a>' +
+  '<img class="cinema-backdrop" src="/hero-poster.jpg" alt="Hero Movie"><h1>Hero Movie</h1></article>';
 const lazyListingPage =
   '<article class="poster-card">' +
   '<a class="poster-art" href="/movie/lazy-poster"><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" data-original="/poster-original.jpg" alt="Lazy Poster"></a>' +
@@ -120,6 +131,34 @@ const providerContext = {
     "the highest-resolution source srcset candidate should be selected");
   assert.equal(lazyPosts[2].image, "https://catalog.example.test/poster-background.jpg",
     "CSS background-image artwork should be extracted when a card has no img element");
+  activeListingPage = listingPage;
+
+  activeListingPage = tmdbMovieListingPage;
+  const tmdbMovies = await getPosts({ filter: "latest-movies", page: 1, providerContext });
+  assert.equal(tmdbMovies.length, 1);
+  const moviePosterUrl = new URL(tmdbMovies[0].image);
+  assert.equal(moviePosterUrl.hostname, "wsrv.nl", "TMDB movie posters should use the desktop-compatible image relay");
+  assert.equal(moviePosterUrl.searchParams.get("url"), "https://image.tmdb.org/t/p/w500/movie-poster.jpg");
+  assert.equal(moviePosterUrl.searchParams.get("output"), "jpg");
+
+  activeListingPage = tmdbSeriesListingPage;
+  const tmdbSeries = await getPosts({ filter: "latest-series", page: 1, providerContext });
+  assert.equal(tmdbSeries.length, 1);
+  assert.equal(new URL(tmdbSeries[0].image).searchParams.get("url"), "https://image.tmdb.org/t/p/w500/series-poster.jpg",
+    "series shelf posters must use the same relay");
+
+  activeListingPage = tmdbMovieListingPage;
+  const tmdbSearchResults = await getSearchPosts({ searchQuery: "tmdb movie", page: 1, providerContext });
+  assert.equal(tmdbSearchResults.length, 1);
+  assert.equal(new URL(tmdbSearchResults[0].image).searchParams.get("url"), "https://image.tmdb.org/t/p/w500/movie-poster.jpg",
+    "search-result posters must use the same relay");
+
+  activeListingPage = heroListingPage;
+  const heroPosts = await getPosts({ filter: "featured", page: 1, providerContext });
+  assert.equal(heroPosts.length, 1, "hero-slide fallback should remain usable when poster cards are absent");
+  assert.equal(heroPosts[0].image, "https://catalog.example.test/hero-poster.jpg",
+    "hero-slide fallback must resolve its own poster element");
+
   activeListingPage = listingPage;
 
   requests.length = 0;
