@@ -205,6 +205,19 @@ function makeContext() {
   assert.equal(downloadStreams.length, 0,
     "ClearKey-protected live streams are not exposed as downloads");
 
+  // Vega Desktop invokes catalog() and genres() without arguments.
+  // Keep the fallback lists complete when no ProviderContext is supplied.
+  const desktopCatalog = await catalog();
+  for (const group of ["Lifestyle", "Bengali", "Kannada", "Kids", "Bangla"]) {
+    assert.equal(desktopCatalog.some((item) => item.title === group), true,
+      "Desktop catalog must include playlist group " + group);
+  }
+  const desktopGenres = await genres();
+  for (const language of ["Bengali", "Kannada", "Bangla"]) {
+    assert.equal(desktopGenres.some((item) => item.title === language), true,
+      "Desktop genre list must include playlist language " + language);
+  }
+
   const dynamicCatalog = await catalog({ providerContext: context.context });
   assert.equal(dynamicCatalog[0].title, "All Channels");
   assert.equal(dynamicCatalog.some((item) => item.title === "Movies"), true);
