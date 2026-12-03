@@ -11,13 +11,15 @@ import {
 const fallbackCategories = [
   "Entertainment", "Infotainment", "English", "Marathi", "Movies", "Telugu",
   "News", "Devotional", "Malayalam", "Music", "Business News", "Gujarati",
-  "Sports", "Tamil", "Assamese", "Bhojpuri", "Odia", "Urdu", "Punjabi",
-  "Nepali", "French", "Educational", "LIVE SPORTS | STREAMX", "Unknown",
+  "Sports", "Tamil", "Assamese", "Bengali", "Bhojpuri", "Kannada", "Odia",
+  "Urdu", "Punjabi", "Nepali", "French", "Educational", "Kids", "Lifestyle",
+  "Bangla", "LIVE SPORTS | STREAMX", "Unknown",
 ];
 
 const languages = [
-  "Assamese", "Bhojpuri", "English", "French", "Gujarati", "Malayalam",
-  "Marathi", "Nepali", "Odia", "Punjabi", "Tamil", "Telugu", "Urdu",
+  "Assamese", "Bengali", "Bangla", "Bhojpuri", "English", "French",
+  "Gujarati", "Kannada", "Malayalam", "Marathi", "Nepali", "Odia",
+  "Punjabi", "Tamil", "Telugu", "Urdu",
 ];
 
 type CatalogParams = {
