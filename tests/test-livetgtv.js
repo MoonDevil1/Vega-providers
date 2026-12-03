@@ -161,6 +161,19 @@ function responseForPlayer(url, config) {
   assert.deepEqual(directConfig.urls, ["https://streams.example.test/andtv.m3u8?sig=site"]);
   assert.deepEqual(directConfig.clearKeys, { [keyId]: key });
 
+  const sonyRelativeConfig = parseSitePlayerResponse({
+    id: "sl-sony-max-hd",
+    name: "Sony MAX HD",
+    urls: ["/api/public/v2/proxy?u=https%3A%2F%2Fcdn.example.test%2Fsony.m3u8%3Ftoken%3Dfresh&r=https%3A%2F%2Fwww.sonyliv.com%2F"],
+    backups: [{ label: "Server 2", urls: ["/api/public/v2/proxy?u=https%3A%2F%2Fbackup.example.test%2Fsony.m3u8&r="] }],
+  });
+  assert.equal(sonyRelativeConfig.urls[0],
+    website + "/api/public/v2/proxy?u=https%3A%2F%2Fcdn.example.test%2Fsony.m3u8%3Ftoken%3Dfresh&r=https%3A%2F%2Fwww.sonyliv.com%2F",
+    "site-relative Sony proxy URLs must be resolved against the LiveTGTV origin");
+  assert.equal(sonyRelativeConfig.backups[0].urls[0],
+    website + "/api/public/v2/proxy?u=https%3A%2F%2Fbackup.example.test%2Fsony.m3u8&r=",
+    "site-relative backup URLs must also be resolved against the LiveTGTV origin");
+
   const config = parseSitePlayerResponse(sitePlayerResponse);
   assert.equal(config.id, "jo-1132");
   assert.equal(config.urls.length, 1);
@@ -276,6 +289,65 @@ function responseForPlayer(url, config) {
     "public HLS streams without a site cookie must be sent directly");
   assert.equal(directStreams[0].drm, undefined);
 
+  // Sony MAX HD is listed in the V1 channel directory, but its details endpoint
+  // returns metadata only. The website watch page resolves it through its
+  // TanStack Start server function and supplies relative /api/public/v2/proxy URLs.
+  const sonyPrimary = "/api/public/v2/proxy?u=https%3A%2F%2Fdishmt.slivcdn.com%2Fhls%2Flive%2F2011670%2FSonyMaxhd%2Fmaster.m3u8%3Fhdnea%3Dexp%3D1796310246~acl%3D%2F*~id%3D23512077892796928209225828071039~hmac%3De0bb8e397ba46dccfeb9d878ff71fae3090a1d3e2ad6602280263fe2992a97bf&r=https%3A%2F%2Fwww.sonyliv.com%2F";
+  const sonyBackup = "/api/public/v2/proxy?u=https%3A%2F%2Fmini.allinonereborn.site%2Fsony-new%2Fplaylists%2Fsony_max_hd.m3u8&r=";
+  const sonyContext = makeContext(async (url, requestConfig) => {
+    const parsed = new URL(url, website);
+    if (parsed.pathname === "/api/public/channels/sl-sony-max-hd") {
+      return { data: {
+        id: "sl-sony-max-hd",
+        name: "Sony MAX HD",
+        category: "Movies",
+        logo: "https://jiotvimages.cdn.jio.com/dare_images/images/Sony_Max_HD.png",
+        embed: website + "/embed/sl-sony-max-hd",
+        watch: website + "/watch/sl-sony-max-hd",
+      } };
+    }
+    if (parsed.pathname === "/_serverFn/211ba18c9fcbaf4e68e5bb262905070b60b7ed4ffe802d16fbbed00150f1c024") {
+      assert.equal(requestConfig.headers["X-TSR-ServerFn"], "true",
+        "the site's watch resolver requires the TanStack server-function header");
+      assert.equal(requestConfig.headers.Referer, website + "/watch/sl-sony-max-hd");
+      assert.equal(requestConfig.headers.Origin, website);
+      const serialized = JSON.parse(parsed.searchParams.get("payload"));
+      assert.equal(serialized.f, 127);
+      assert.deepEqual(decodeSiteResponseNode(serialized.t), {
+        data: { id: "sl-sony-max-hd" },
+      }, "the watch resolver payload must match the official site client");
+      return { data: {
+        id: "sl-sony-max-hd",
+        name: "Sony MAX HD",
+        category: "Movies",
+        urls: [sonyPrimary],
+        cookie: "",
+        backups: [{ label: "Server 2", urls: [sonyBackup], cookie: "" }],
+      } };
+    }
+    throw new Error("Unexpected Sony resolver request: " + url);
+  });
+  const sonyStreams = await getStream({
+    link: "livetgtv://channel/sl-sony-max-hd",
+    type: "movie",
+    providerContext: sonyContext.context,
+  });
+  assert.equal(sonyContext.calls.length, 2,
+    "Sony MAX HD should fall back from metadata-only V1 detail to the site's watch resolver");
+  assert.equal(new URL(sonyContext.calls[0].url, website).pathname,
+    "/api/public/channels/sl-sony-max-hd");
+  assert.equal(new URL(sonyContext.calls[1].url, website).pathname,
+    "/_serverFn/211ba18c9fcbaf4e68e5bb262905070b60b7ed4ffe802d16fbbed00150f1c024");
+  assert.equal(sonyStreams.length, 2, "Sony MAX HD should expose primary and backup site servers");
+  assert.equal(sonyStreams[0].type, "m3u8");
+  assert.equal(sonyStreams[0].link, website + sonyPrimary,
+    "Sony MAX HD must pass the absolute LiveTGTV proxy URL to Vega");
+  assert.equal(sonyStreams[1].type, "m3u8");
+  assert.equal(sonyStreams[1].link, website + sonyBackup,
+    "Sony MAX HD backup proxy URL must also be absolute");
+  assert.equal(sonyStreams[0].headers, undefined,
+    "the site's relative proxy URL is same-origin and already carries its source/referrer parameters");
+
   const downloadStreams = await getStream({
     link: posts[0].link,
     type: "movie",
@@ -306,7 +378,7 @@ function responseForPlayer(url, config) {
     /site channel directory returned no valid channels/,
   );
 
-  console.log("LiveTGTV site catalogue, official logos, iframe server-function playback, signed URLs, ClearKey, direct HLS and backup-server tests passed.");
+  console.log("LiveTGTV site catalogue, official logos, Sony MAX watch-resolver fallback, relative proxy URLs, signed URLs, ClearKey, direct HLS and backup-server tests passed.");
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;

@@ -17,7 +17,7 @@ Community providers for [Vega](https://github.com/vega-org/vega-app). This repos
 - Exposes V1 categories and language filters as static Vega catalogue entries, because Vega loads catalog and genres without a provider context.
 - Supports channel search through the site's search API, category/language filtering, official channel IDs, names, categories, languages, tags, and logos.
 - Uses the site's `q`, `category`, and `lang` query parameters for search, category browsing, and language filters.
-- Resolves signed stream URLs and ClearKey metadata through the documented public `/api/public/channels/{id}` endpoint immediately before playback.
+- Resolves signed stream URLs and ClearKey metadata through the site's public channel-details API, with a fallback to the official watch-page resolver for channels such as Sony MAX HD. Relative same-origin proxy URLs are converted to absolute URLs before being passed to Vega.
 - Does not bypass authentication or DRM; protected streams are returned only when the site supplies supported playback details.
 
 ## Install in Vega
