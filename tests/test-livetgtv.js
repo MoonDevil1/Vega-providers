@@ -261,7 +261,7 @@ function responseForPlayer(url, config) {
     "no M3U playlist endpoint may be called for catalogue or playback");
   assert.equal(context.calls.some((entry) => absolute(entry.url).includes("/_serverFn/")), false,
     "playback must use the documented public channel details API");
-  assert.equal(context.calls.some((entry) => new URL(entry.url, website).searchParams.get("q") === "Star"), true,
+  assert.equal(context.calls.some((entry) => new URL(entry.url, website).searchParams.get("q") === "star"), true,
     "search must use the website's q endpoint");
   assert.equal(context.calls.some((entry) => new URL(entry.url, website).searchParams.get("category") === "Movies"), true,
     "category browsing must use the website category endpoint");
