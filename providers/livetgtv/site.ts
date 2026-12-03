@@ -148,7 +148,7 @@ export function parseChannelsApi(data: unknown): Channel[] {
     }
   }
 
-  if (!merged.size) throw new Error("LiveTGTV: site channel directory returned no valid V1 channels");
+  if (!merged.size) throw new Error("LiveTGTV: site channel directory returned no valid channels");
   return Array.from(merged.values());
 }
 
