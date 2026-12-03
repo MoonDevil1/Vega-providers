@@ -119,13 +119,14 @@ function makeContext() {
   assert.equal(meta.webUrl, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Movies"]);
 
+  const callsBeforePlayback = context.calls.length;
   const sonyStreams = await getStream({
     link: posts[0].link,
     type: "movie",
     providerContext: context.context,
   });
-  assert.equal(context.calls.length, 2,
-    "playback must reload the playlist to obtain current signed URLs and cookies");
+  assert.equal(context.calls.length, callsBeforePlayback + 1,
+    "playback must make one fresh playlist request to obtain current signed URLs and cookies");
   assert.equal(sonyStreams.length, 2);
   assert.equal(sonyStreams[0].type, "mpd");
   assert.equal(sonyStreams[0].link, "https://cdn.example.test/sony/index.mpd?token=primary");
