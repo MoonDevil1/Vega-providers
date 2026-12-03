@@ -1,8 +1,6 @@
-export const siteLogoUrl = "https://wsrv.nl/?url=https%3A%2F%2Flivetgtv.lovable.app%2Ffavicon.ico&w=512&h=512&fit=contain&output=png";
-
 /**
- * Use original channel artwork URLs whenever possible. Some desktop image
- * decoders fail on SVG, so only SVG endpoints are normalized to PNG.
+ * Keep original playlist artwork URLs whenever possible. SVG artwork is
+ * converted to PNG for desktop image decoders that do not reliably render SVG.
  */
 export function desktopLogoUrl(
   value: string,
@@ -11,18 +9,16 @@ export function desktopLogoUrl(
   const raw = String(value || "")
     .trim()
     .replace(/&amp;/gi, "&")
-    .split(String.fromCharCode(92) + "_")
-    .join("_");
+    .replace(/\\_/g, "_");
 
-  if (!raw) return siteLogoUrl;
+  if (!raw) return "";
   if (raw.toLowerCase().startsWith("data:image/")) return raw;
 
   try {
-    const url = new URL(raw, "https://livetgtv.lovable.app/");
-    if (url.protocol !== "http:" && url.protocol !== "https:") return siteLogoUrl;
+    const url = new URL(raw);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
 
-    const isSvg = /\.svg(?:$|[?#])/i.test(url.href) ||
-      url.pathname.includes("/api/public/ls-image/");
+    const isSvg = /\.svg(?:$|[?#])/i.test(url.href);
     if (!isSvg) return url.href;
 
     const size = layout === "poster"
@@ -33,6 +29,6 @@ export function desktopLogoUrl(
     return "https://wsrv.nl/?url=" + encodeURIComponent(url.href) +
       size + "&bg=grey&cbg=grey&output=png";
   } catch {
-    return siteLogoUrl;
+    return "";
   }
 }
