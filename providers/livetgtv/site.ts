@@ -337,6 +337,65 @@ export function decodeSiteResponseNode(
   }
 }
 
+function absoluteMediaUrl(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) return "";
+  try {
+    const url = new URL(value.trim(), website);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+// The current TG TV watch page calls this TanStack Start function for channel
+// stream configuration. V1 channels such as Jio/sports may resolve through the
+// public details API, while Sony channel IDs (sl-*) expose metadata there only.
+const watchStreamFunctionId = "211ba18c9fcbaf4e68e5bb262905070b60b7ed4ffe802d16fbbed00150f1c024";
+
+function watchStreamPayload(id: string): string {
+  // Same Seroval envelope emitted by createServerFn's GET client.
+  const dataNode = {
+    t: 10,
+    i: 0,
+    p: {
+      k: ["data"],
+      v: [{
+        t: 10,
+        i: 1,
+        p: { k: ["id"], v: [{ t: 1, s: id }] },
+      }],
+    },
+  };
+  return JSON.stringify({ t: dataNode, f: 127, m: [] });
+}
+
+async function getWatchPagePlayerConfig(
+  id: string,
+  providerContext: ProviderContext,
+  signal?: AbortSignal,
+): Promise<SitePlayerConfig> {
+  const url = new URL("/_serverFn/" + watchStreamFunctionId, website);
+  url.searchParams.set("payload", watchStreamPayload(id));
+  const response = await providerContext.axios.get(url.href, {
+    responseType: "json",
+    headers: {
+      ...providerContext.commonHeaders,
+      Accept: "application/x-ndjson, application/json",
+      "X-TSR-ServerFn": "true",
+      Origin: website,
+      Referer: website + "/watch/" + encodeURIComponent(id),
+      "Cache-Control": "no-cache",
+    },
+    timeout: 15000,
+    ...(signal ? { signal } : {}),
+  });
+  const config = parseSitePlayerResponse(response.data);
+  if (config.id && config.id !== id) {
+    throw new Error("LiveTGTV: watch page returned a different channel stream");
+  }
+  return config;
+}
+
 export function parseSitePlayerResponse(data: unknown): SitePlayerConfig {
   let payload = typeof data === "string" ? JSON.parse(data) : data;
   if (payload && typeof payload === "object" && "t" in payload) {
@@ -355,9 +414,9 @@ export function parseSitePlayerResponse(data: unknown): SitePlayerConfig {
     : Array.isArray(config.urls)
       ? config.urls
       : [];
-  const urls = sourceList.filter((url: unknown): url is string =>
-    typeof url === "string" && /^https?:\/\//i.test(url)
-  );
+  const urls = sourceList
+    .map(absoluteMediaUrl)
+    .filter((url: string) => !!url);
   if (!urls.length) {
     throw new Error("LiveTGTV: this V1 channel currently has no playable source on the site");
   }
@@ -377,9 +436,7 @@ export function parseSitePlayerResponse(data: unknown): SitePlayerConfig {
     backups: Array.isArray(config.backups) ? config.backups.map((backup: any) => ({
       label: typeof backup?.label === "string" ? backup.label : undefined,
       urls: Array.isArray(backup?.urls)
-        ? backup.urls.filter((url: unknown): url is string =>
-          typeof url === "string" && /^https?:\/\//i.test(url)
-        )
+        ? backup.urls.map(absoluteMediaUrl).filter((url: string) => !!url)
         : [],
       keyId: typeof backup?.keyId === "string" ? backup.keyId : undefined,
       key: typeof backup?.key === "string" ? backup.key : undefined,
@@ -407,21 +464,33 @@ export async function getSitePlayerConfig(
 ): Promise<SitePlayerConfig> {
   if (!id) throw new Error("LiveTGTV: invalid channel ID");
   const url = channelsUrl + "/" + encodeURIComponent(id);
-  const response = await providerContext.axios.get(url, {
-    responseType: "json",
-    headers: {
-      ...providerContext.commonHeaders,
-      Accept: "application/json",
-      Referer: website + "/watch/" + encodeURIComponent(id),
-    },
-    timeout: 15000,
-    ...(signal ? { signal } : {}),
-  });
-  const config = parseSitePlayerResponse(response.data);
-  if (config.id && config.id !== id) {
-    throw new Error("LiveTGTV: site returned a different channel");
+  try {
+    const response = await providerContext.axios.get(url, {
+      responseType: "json",
+      headers: {
+        ...providerContext.commonHeaders,
+        Accept: "application/json",
+        Referer: website + "/watch/" + encodeURIComponent(id),
+      },
+      timeout: 15000,
+      ...(signal ? { signal } : {}),
+    });
+    const config = parseSitePlayerResponse(response.data);
+    if (config.id && config.id !== id) {
+      throw new Error("LiveTGTV: site returned a different channel");
+    }
+    return config;
+  } catch (error) {
+    // Some site-owned channels (notably Sony MAX HD) expose only metadata via
+    // /api/public/channels/{id}. The website's own watch page resolves their
+    // playable, signed HLS URLs through its TanStack Start server function.
+    try {
+      return await getWatchPagePlayerConfig(id, providerContext, signal);
+    } catch (fallbackError: any) {
+      const detail = fallbackError?.message || (error as any)?.message || "unknown resolver error";
+      throw new Error("LiveTGTV: unable to resolve this channel through the site's public or watch-page resolver: " + detail);
+    }
   }
-  return config;
 }
 
 export function getSiteStreamDrm(
