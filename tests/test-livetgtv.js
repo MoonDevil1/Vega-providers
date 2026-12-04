@@ -9,16 +9,16 @@ const {
   parsePlaylist,
   playlistUrl,
 } = require("../dist/livetgtv/catalog");
-const { websiteChannelsUrl } = require("../dist/livetgtv/site");
+const websiteChannelsUrl = "https://livetgtv.lovable.app/api/public/channels";
 
 const keyId = "a".repeat(32);
 const key = "b".repeat(32);
 const playlistFixture = [
   "#EXTM3U",
   '#EXTINF:-1 tvg-id="476" tvg-name="Sony Max HD" tvg-logo="https://cdn.example.test/logos/Sony_MAX.png" group-title="Movies", Sony Max HD',
-  "#KODIPROP:inputstream.adaptive.manifest\_type=mpd",
-  "#KODIPROP:inputstream.adaptive.license\_type=clearkey",
-  "#KODIPROP:inputstream.adaptive.license\_key=" + keyId + ":" + key,
+  String.raw`#KODIPROP:inputstream.adaptive.manifest\_type=mpd`,
+  String.raw`#KODIPROP:inputstream.adaptive.license\_type=clearkey`,
+  String.raw`#KODIPROP:inputstream.adaptive.license\_key=${keyId}:${key}`,
   "#EXTVLCOPT:http-user-agent=Vega Test Player/1.0",
   '#EXTHTTP:{"cookie":"session=sony; token=playlist-cookie"}',
   "https://cdn.example.test/sony/index.mpd?token=primary",
