@@ -123,7 +123,7 @@ function makeContext() {
   });
   assert.equal(posts.length, 3);
   assert.equal(posts[0].title, "Sony Max HD");
-  assert.equal(posts[0].image, "https://cdn.example.test/logos/Sony_MAX.png");
+  assert.match(posts[0].image, /^https:\/\/wsrv\.nl\/\?url=/, "Desktop artwork must be a PNG image URL");
   assert.equal(posts[0].tag, "Movies");
   assert.equal(posts[0].cornerTag, "LIVE");
   assert.equal(context.calls.length, 1, "the channel catalogue should be cached briefly");
@@ -150,8 +150,18 @@ function makeContext() {
     providerContext: context.context,
   });
   assert.equal(meta.title, "Sony Max HD");
-  assert.equal(meta.image, posts[0].image);
-  assert.equal(meta.poster, posts[0].image);
+  assert.match(meta.image, /^https:\/\/wsrv\.nl\/\?url=/);
+  assert.match(meta.poster, /^https:\/\/wsrv\.nl\/\?url=/);
+  assert.equal(meta.type, "series", "LiveTGTV channel picker must use series mode for the player episode sidebar");
+  assert.equal(meta.linkList.length, 1);
+  assert.equal(meta.linkList[0].title, "All Channels");
+  const channelRows = meta.linkList[0].directLinks;
+  assert.equal(channelRows.length, 3, "all playlist channels must be selectable in the player sidebar");
+  assert.deepEqual(channelRows.map((item) => item.title), ["Sony Max HD", "Zee Cinema HD", "Aaj Tak"]);
+  assert.equal(channelRows[0].link, posts[0].link, "the clicked channel must remain the initial selection");
+  assert.equal(channelRows[0].type, "series");
+  assert.match(channelRows[0].image, /^https:\/\/wsrv\.nl\/\?url=/);
+  assert.equal(channelRows[1].description, "Movies");
   assert.equal(meta.webUrl, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Movies"]);
 

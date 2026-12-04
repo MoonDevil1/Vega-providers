@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101827"/>
+      <stop offset="1" stop-color="#263d59"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f04452"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" rx="26" fill="url(#bg)"/>
+  <circle cx="200" cy="122" r="68" fill="#ffffff" opacity=".07"/>
+  <rect x="154" y="80" width="92" height="70" rx="16" fill="none" stroke="url(#accent)" stroke-width="9"/>
+  <path d="M178 170h44M200 150v20" stroke="#f8fafc" stroke-width="8" stroke-linecap="round"/>
+  <path d="M185 98l36 17-36 17z" fill="#f8fafc"/>
+  <text x="200" y="224" fill="#fff" font-family="Arial,sans-serif" font-size="30" font-weight="700" text-anchor="middle">LIVE TGTV</text>
+  <text x="200" y="254" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="15" letter-spacing="3" text-anchor="middle">LIVE CHANNEL</text>
+  <rect x="160" y="270" width="80" height="5" rx="2.5" fill="url(#accent)"/>
+</svg>

@@ -1,6 +1,9 @@
+const fallbackLogoUrl = "https://raw.githubusercontent.com/MoonDevil1/Vega-providers/main/assets/livetgtv/channel.svg";
+
 /**
- * Keep original playlist artwork URLs whenever possible. SVG artwork is
- * converted to PNG for desktop image decoders that do not reliably render SVG.
+ * Route playlist artwork through an image CDN that always returns PNG.
+ * Vega Desktop's home cards and episode sidebar use ordinary HTTPS images;
+ * some playlist logo hosts serve formats/headers that the WebView fails to decode.
  */
 export function desktopLogoUrl(
   value: string,
@@ -11,24 +14,21 @@ export function desktopLogoUrl(
     .replace(/&amp;/gi, "&")
     .replace(/\\_/g, "_");
 
-  if (!raw) return "";
-  if (raw.toLowerCase().startsWith("data:image/")) return raw;
+  if (!raw) return fallbackLogoUrl;
 
   try {
     const url = new URL(raw);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
-
-    const isSvg = /\.svg(?:$|[?#])/i.test(url.href);
-    if (!isSvg) return url.href;
+    if (url.protocol !== "http:" && url.protocol !== "https:") return fallbackLogoUrl;
 
     const size = layout === "poster"
-      ? "&w=300&h=450&fit=contain"
+      ? "w=300&h=450"
       : layout === "backdrop"
-        ? "&w=1280&h=720&fit=contain"
-        : "&w=400&h=300&fit=contain";
+        ? "w=1280&h=720"
+        : "w=400&h=300";
+
     return "https://wsrv.nl/?url=" + encodeURIComponent(url.href) +
-      size + "&bg=grey&cbg=grey&output=png";
+      "&" + size + "&fit=contain&bg=grey&cbg=grey&output=png";
   } catch {
-    return "";
+    return fallbackLogoUrl;
   }
 }
