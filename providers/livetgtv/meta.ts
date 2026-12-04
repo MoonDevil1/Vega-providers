@@ -1,6 +1,7 @@
 import { Info, ProviderContext } from "../types";
 import { channelId, channelLink, channels, findChannel } from "./playlist";
 import { desktopLogoUrl } from "./logo";
+import { officialArtworkMap, officialLogoFor } from "./official";
 
 /**
  * Each channel is exposed as a selectable direct-link row. Setting the row
@@ -17,9 +18,10 @@ export async function getMeta({
   signal?: AbortSignal;
 }): Promise<Info> {
   const id = channelId(link);
-  const [channel, allChannels] = await Promise.all([
+  const [channel, allChannels, artwork] = await Promise.all([
     findChannel(id, providerContext, signal),
     channels(providerContext, signal),
+    officialArtworkMap(providerContext, signal),
   ]);
 
   if (!channel) {
@@ -32,18 +34,19 @@ export async function getMeta({
     ...allChannels.filter((item) => item.id !== channel.id),
   ];
   const groups = channel.groups.length ? channel.groups : ["Live TV"];
+  const channelImage = officialLogoFor(channel.title, channel.image, artwork);
   const directLinks = orderedChannels.map((item) => ({
     title: item.title,
     link: channelLink(item.id),
     type: "series" as const,
-    image: desktopLogoUrl(item.image),
+    image: desktopLogoUrl(officialLogoFor(item.title, item.image, artwork)),
     description: item.category || item.groups[0] || "Live TV",
   }));
 
   return {
     title: channel.title,
-    image: desktopLogoUrl(channel.image, "backdrop"),
-    poster: desktopLogoUrl(channel.image, "poster"),
+    image: desktopLogoUrl(channelImage, "backdrop"),
+    poster: desktopLogoUrl(channelImage, "poster"),
     synopsis: "Watch " + channel.title + " live. Open the episode sidebar in the player to switch channels.",
     imdbId: "",
     type: "series",
