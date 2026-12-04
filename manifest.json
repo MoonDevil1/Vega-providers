@@ -15,5 +15,14 @@
     "icon": "https://wsrv.nl/?url=https%3A%2F%2Flivetgtv.lovable.app%2Ffavicon.ico&w=512&h=512&fit=contain&output=png",
     "type": "global",
     "disabled": false
+  },
+  {
+    "display_name": "JioTV Plus",
+    "value": "jiotvplus",
+    "version": "1.0.0",
+    "icon": "https://www.jio.com/favicon.ico",
+    "type": "global",
+    "hasSettings": true,
+    "disabled": false
   }
 ]
