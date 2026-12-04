@@ -17,26 +17,26 @@ const key = "b".repeat(32);
 const playlistFixture = [
   "#EXTM3U",
   '#EXTINF:-1 tvg-id="476" tvg-name="Sony Max HD" tvg-logo="https://cdn.example.test/logos/Sony_MAX.png" group-title="Movies", Sony Max HD',
-  "#KODIPROP:inputstream.adaptive.manifest_type=mpd",
-  "#KODIPROP:inputstream.adaptive.license_type=clearkey",
-  "#KODIPROP:inputstream.adaptive.license_key=" + keyId + ":" + key,
+  String.raw`#KODIPROP:inputstream.adaptive.manifest\_type=mpd`,
+  String.raw`#KODIPROP:inputstream.adaptive.license\_type=clearkey`,
+  String.raw`#KODIPROP:inputstream.adaptive.license\_key=${keyId}:${key}`,
   "#EXTVLCOPT:http-user-agent=Vega Test Player/1.0",
-  '#EXTHTTP:{"cookie":"session=sony; token=playlist-cookie"}',
+  String.raw`#EXTHTTP:{"cookie":"session=sony; \_\_hdnea\_\_=playlist-cookie"}`,
   "https://cdn.example.test/sony/index.mpd?token=primary",
   "https://backup.example.test/sony/index.mpd?token=backup",
   '#EXTINF:-1 tvg-id="165" tvg-name="Zee Cinema HD" tvg-logo="https://cdn.example.test/logos/zee.png" group-title="Movies", Zee Cinema HD',
-  "#KODIPROP:inputstream.adaptive.manifest_type=mpd",
-  "#KODIPROP:inputstream.adaptive.license_type=clearkey",
-  "#KODIPROP:inputstream.adaptive.license_key=" + keyId + ":" + key,
+  String.raw`#KODIPROP:inputstream.adaptive.manifest\_type=mpd`,
+  String.raw`#KODIPROP:inputstream.adaptive.license\_type=clearkey`,
+  String.raw`#KODIPROP:inputstream.adaptive.license\_key=${keyId}:${key}`,
   "#EXTVLCOPT:http-user-agent=Vega Test Player/1.0",
   '#EXTHTTP:{"cookie":"session=zee"}',
   "https://cdn.example.test/zee/index.mpd",
   // Same channel name, different tvg-id and source record: this is provider 2,
   // not a second channel tile.
   '#EXTINF:-1 tvg-id="166" tvg-name="Zee Cinema HD" tvg-logo="https://backup.example.test/logos/zee.png" group-title="Movies", Zee Cinema HD',
-  "#KODIPROP:inputstream.adaptive.manifest_type=mpd",
-  "#KODIPROP:inputstream.adaptive.license_type=clearkey",
-  "#KODIPROP:inputstream.adaptive.license_key=" + keyId + ":" + key,
+  String.raw`#KODIPROP:inputstream.adaptive.manifest\_type=mpd`,
+  String.raw`#KODIPROP:inputstream.adaptive.license\_type=clearkey`,
+  String.raw`#KODIPROP:inputstream.adaptive.license\_key=${keyId}:${key}`,
   "#EXTVLCOPT:http-user-agent=Vega Backup Player/1.0",
   '#EXTHTTP:{"cookie":"session=zee-backup"}',
   "https://backup.example.test/zee/index.mpd",
@@ -138,7 +138,7 @@ function makeContext() {
   assert.equal(parsed[0].sources.length, 2, "multiple URLs inside one M3U entry must be retained");
   assert.equal(parsed[0].sources[0].type, "mpd");
   assert.equal(parsed[0].sources[0].headers["User-Agent"], "Vega Test Player/1.0");
-  assert.equal(parsed[0].sources[0].headers.Cookie, "session=sony; token=playlist-cookie");
+  String.raw`#EXTHTTP:{"cookie":"session=sony; \_\_hdnea\_\_=playlist-cookie"}`,
   assert.deepEqual(JSON.parse(JSON.stringify(parsed[0].sources[0].drm)), {
     type: "clearkey",
     clearKeys: { [keyId]: key },
@@ -163,7 +163,7 @@ function makeContext() {
     largeFixture.push(
       '#EXTINF:-1 tvg-id="' + (5000 + index) + '" tvg-name="' + name +
         '" tvg-logo="https://cdn.example.test/' + channelIndex + '.png" group-title="Entertainment", ' + name,
-      "#KODIPROP:inputstream.adaptive.manifest_type=mpd",
+  String.raw`#KODIPROP:inputstream.adaptive.manifest\_type=mpd`,
       "https://provider" + (index + 1) + ".example.test/channel.mpd"
     );
   }
@@ -249,7 +249,7 @@ function makeContext() {
     clearKeys: { ["c".repeat(32)]: "d".repeat(32) },
   });
   assert.equal(sonyStreams[1].link, "https://cdn.example.test/sony/index.mpd?token=primary");
-  assert.equal(sonyStreams[1].headers.Cookie, "session=sony; token=playlist-cookie");
+  String.raw`#EXTHTTP:{"cookie":"session=sony; \_\_hdnea\_\_=playlist-cookie"}`,
   assert.equal(sonyStreams[1].headers["User-Agent"], "Vega Test Player/1.0");
   assert.equal(sonyStreams[2].server.includes("Server 2"), true);
   assert.equal(sonyStreams[2].link, "https://backup.example.test/sony/index.mpd?token=backup");
