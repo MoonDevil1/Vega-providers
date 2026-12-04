@@ -15,7 +15,7 @@ export function normalizePublicChannelName(value: string): string {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^a-z0-9\u0080-\uFFFF]+/g, " ")
     .trim()
     .replace(/\s+/g, " ");
 }
