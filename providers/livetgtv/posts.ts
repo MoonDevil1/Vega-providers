@@ -8,12 +8,13 @@ import {
   searchChannels,
 } from "./playlist";
 import { desktopLogoUrl } from "./logo";
+import { officialArtworkMap, officialLogoFor } from "./official";
 
-function toPost(channel: Channel): Post {
+function toPost(channel: Channel, artwork: Map<string, string>): Post {
   return {
     title: channel.title,
     link: channelLink(channel.id),
-    image: desktopLogoUrl(channel.image),
+    image: desktopLogoUrl(officialLogoFor(channel.title, channel.image, artwork)),
     aspectRatio: 4 / 3,
     tag: channel.category || channel.groups[0] || "Live TV",
     cornerTag: "LIVE",
@@ -56,13 +57,16 @@ export async function getPosts({
   signal?: AbortSignal;
 }): Promise<Post[]> {
   const selected = selectedFilter(filter);
-  const items = !selected
-    ? await channels(providerContext, signal)
-    : selected.kind === "language"
-      ? await channelsByLanguage(selected.value, providerContext, signal)
-      : await channelsByCategory(selected.value, providerContext, signal);
+  const [items, artwork] = await Promise.all([
+    !selected
+      ? channels(providerContext, signal)
+      : selected.kind === "language"
+        ? channelsByLanguage(selected.value, providerContext, signal)
+        : channelsByCategory(selected.value, providerContext, signal),
+    officialArtworkMap(providerContext, signal),
+  ]);
   const offset = (Math.max(1, page) - 1) * 40;
-  return items.slice(offset, offset + 40).map(toPost);
+  return items.slice(offset, offset + 40).map((channel) => toPost(channel, artwork));
 }
 
 export async function getSearchPosts({
@@ -78,7 +82,10 @@ export async function getSearchPosts({
 }): Promise<Post[]> {
   const query = String(searchQuery || "").trim();
   if (!query) return [];
-  const matched = await searchChannels(query, providerContext, signal);
+  const [matched, artwork] = await Promise.all([
+    searchChannels(query, providerContext, signal),
+    officialArtworkMap(providerContext, signal),
+  ]);
   const offset = (Math.max(1, page) - 1) * 40;
-  return matched.slice(offset, offset + 40).map(toPost);
+  return matched.slice(offset, offset + 40).map((channel) => toPost(channel, artwork));
 }
