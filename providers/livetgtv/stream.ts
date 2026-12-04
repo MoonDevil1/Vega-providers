@@ -125,7 +125,7 @@ async function getOfficialStreams(
           // absoluteHttpUrl already validated this URL.
         }
         streams.push({
-          server: "LiveTGTV Official • " + host,
+          server: "LiveTGTV Official • " + (channelTitle || data.name || "Channel") + " • " + host,
           link: url,
           type: mediaType(url, fallbackType, drm),
           ...(drm ? { drm } : {}),
