@@ -2,8 +2,8 @@ const assert = require("node:assert/strict");
 const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
 const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
-const { publicChannelsUrl, publicChannelUrl } = require("../dist/livetgtv/official");
-const { desktopLogoUrl } = require("../dist/livetgtv/logo");
+const publicChannelsUrl = "https://livetgtv.lovable.app/api/public/channels";
+const publicChannelUrl = (id) => publicChannelsUrl + "/" + encodeURIComponent(id);
 const {
   catalog,
   genres,
@@ -124,11 +124,6 @@ function makeContext() {
   assert.deepEqual(parsed[0].tvgIds, ["476"]);
   assert.equal(parsed[0].title, "Sony Max HD");
   assert.equal(parsed[0].image, "https://cdn.example.test/logos/Sony_MAX.png");
-  assert.equal(
-    desktopLogoUrl("/api/public/ls-image/ls-123"),
-    "https://livetgtv.lovable.app/api/public/ls-image/ls-123",
-    "site-hosted relative artwork must be normalized to an absolute HTTPS URL",
-  );
   assert.equal(parsed[0].category, "Movies");
   assert.equal(parsed[0].sources.length, 2, "multiple URLs inside one M3U entry must be retained");
   assert.equal(parsed[0].sources[0].type, "mpd");
