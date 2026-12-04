@@ -9,15 +9,16 @@ const {
   parsePlaylist,
   playlistUrl,
 } = require("../dist/livetgtv/catalog");
+const { websiteChannelsUrl } = require("../dist/livetgtv/site");
 
 const keyId = "a".repeat(32);
 const key = "b".repeat(32);
 const playlistFixture = [
   "#EXTM3U",
   '#EXTINF:-1 tvg-id="476" tvg-name="Sony Max HD" tvg-logo="https://cdn.example.test/logos/Sony_MAX.png" group-title="Movies", Sony Max HD',
-  "#KODIPROP:inputstream.adaptive.manifest_type=mpd",
-  "#KODIPROP:inputstream.adaptive.license_type=clearkey",
-  "#KODIPROP:inputstream.adaptive.license_key=" + keyId + ":" + key,
+  "#KODIPROP:inputstream.adaptive.manifest\_type=mpd",
+  "#KODIPROP:inputstream.adaptive.license\_type=clearkey",
+  "#KODIPROP:inputstream.adaptive.license\_key=" + keyId + ":" + key,
   "#EXTVLCOPT:http-user-agent=Vega Test Player/1.0",
   '#EXTHTTP:{"cookie":"session=sony; token=playlist-cookie"}',
   "https://cdn.example.test/sony/index.mpd?token=primary",
@@ -59,10 +60,25 @@ function makeContext() {
       axios: {
         get: async (url, config = {}) => {
           calls.push({ url, config });
-          assert.equal(url, playlistUrl);
-          assert.equal(config.timeout, 20000);
-          assert.equal(config.responseType, "text");
-          return { data: playlistFixture };
+          if (url === playlistUrl) {
+            assert.equal(config.timeout, 20000);
+            assert.equal(config.responseType, "text");
+            return { data: playlistFixture };
+          }
+          if (url === websiteChannelsUrl) {
+            assert.equal(config.timeout, 12000);
+            assert.equal(config.responseType, "json");
+            return {
+              data: {
+                channels: [{
+                  id: "sl-sony-max-hd",
+                  name: "Sony MAX HD",
+                  logo: "https://jiotvimages.cdn.jio.com/dare_images/images/Sony_Max_HD.png",
+                }],
+              },
+            };
+          }
+          throw new Error("Unexpected LiveTGTV request: " + url);
         },
       },
     },
@@ -123,10 +139,11 @@ function makeContext() {
   });
   assert.equal(posts.length, 3);
   assert.equal(posts[0].title, "Sony Max HD");
-  assert.match(posts[0].image, /^https:\/\/wsrv\.nl\/\?url=/, "Desktop artwork must be a PNG image URL");
+  assert.equal(posts[0].image, "https://jiotvimages.cdn.jio.com/dare_images/images/Sony_Max_HD.png", "exact website channel match must use its published logo URL");
   assert.equal(posts[0].tag, "Movies");
   assert.equal(posts[0].cornerTag, "LIVE");
-  assert.equal(context.calls.length, 1, "the channel catalogue should be cached briefly");
+  assert.equal(context.calls.filter((entry) => entry.url === playlistUrl).length, 1, "the channel catalogue should be cached briefly");
+  assert.equal(context.calls.filter((entry) => entry.url === websiteChannelsUrl).length, 1, "website artwork directory should be cached briefly");
 
   const movies = await getPosts({
     filter: "group:Movies",
@@ -150,8 +167,8 @@ function makeContext() {
     providerContext: context.context,
   });
   assert.equal(meta.title, "Sony Max HD");
-  assert.match(meta.image, /^https:\/\/wsrv\.nl\/\?url=/);
-  assert.match(meta.poster, /^https:\/\/wsrv\.nl\/\?url=/);
+  assert.equal(meta.image, "https://jiotvimages.cdn.jio.com/dare_images/images/Sony_Max_HD.png");
+  assert.equal(meta.poster, "https://jiotvimages.cdn.jio.com/dare_images/images/Sony_Max_HD.png");
   assert.equal(meta.type, "series", "LiveTGTV channel picker must use series mode for the player episode sidebar");
   assert.equal(meta.linkList.length, 1);
   assert.equal(meta.linkList[0].title, "All Channels");
@@ -160,7 +177,8 @@ function makeContext() {
   assert.deepEqual(channelRows.map((item) => item.title), ["Sony Max HD", "Zee Cinema HD", "Aaj Tak"]);
   assert.equal(channelRows[0].link, posts[0].link, "the clicked channel must remain the initial selection");
   assert.equal(channelRows[0].type, "series");
-  assert.match(channelRows[0].image, /^https:\/\/wsrv\.nl\/\?url=/);
+  assert.equal(channelRows[0].image, "https://jiotvimages.cdn.jio.com/dare_images/images/Sony_Max_HD.png");
+  assert.equal(channelRows[1].image, "https://cdn.example.test/logos/zee.png", "unmatched channels keep the playlist image");
   assert.equal(channelRows[1].description, "Movies");
   assert.equal(meta.webUrl, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Movies"]);
@@ -235,8 +253,8 @@ function makeContext() {
   const dynamicGenres = await genres({ providerContext: context.context });
   assert.equal(Array.isArray(dynamicGenres), true);
 
-  assert.equal(context.calls.every((entry) => entry.url === playlistUrl), true,
-    "catalogue, metadata and playback must only fetch the public M3U playlist");
+  assert.equal(context.calls.every((entry) => entry.url === playlistUrl || entry.url === websiteChannelsUrl), true,
+    "LiveTGTV should only fetch its public playlist and public channel catalogue");
 
   const onlyChannels = await channels(context.context);
   assert.equal(onlyChannels.length, 3);
