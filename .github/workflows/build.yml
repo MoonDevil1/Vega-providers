@@ -124,7 +124,7 @@ jobs:
           - Uses the public extended M3U playlist as the only channel and stream source.
           - Groups same-name channel records into one tile and retains separate provider URLs as selectable servers.
           - Includes complete fallback category and language filters for Vega Desktop's no-argument catalog API, with optional live playlist discovery.
-          - Converts channel artwork to PNG image URLs for Vega Desktop and adds the full channel list to the in-player episode sidebar.
+          - Converts channel artwork to PNG image URLs for Vega Desktop, adds the full named channel list to the in-player episode sidebar, and includes a hosted SVG fallback.
           - Preserves channel categories, HLS/DASH types, per-channel user-agent/cookie headers, and playlist-provided ClearKey metadata.
           - Refreshes stream metadata from the playlist at playback time to avoid stale signed URLs and cookies.
           - Removes the site channel API and watch-page resolver dependency.
