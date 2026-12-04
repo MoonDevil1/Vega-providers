@@ -44,10 +44,10 @@ export async function getMeta({
   }));
 
   return {
-    title: channel.title,
-    image: desktopLogoUrl(channel.image, "backdrop"),
-    poster: desktopLogoUrl(channel.image, "poster"),
-    synopsis: "Watch " + channel.title + " live. Open the episode sidebar in the player to switch channels.",
+    title: selectedChannel.title,
+    image: desktopLogoUrl(selectedChannel.image, "backdrop"),
+    poster: desktopLogoUrl(selectedChannel.image, "poster"),
+    synopsis: "Watch " + selectedChannel.title + " live. Open the episode sidebar in the player to switch channels.",
     imdbId: "",
     type: "series",
     tags: Array.from(new Set(["Live TV", ...groups])),
