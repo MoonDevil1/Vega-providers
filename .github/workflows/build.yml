@@ -12,6 +12,7 @@ on:
       - "tests/test-multi-stream.js"
       - "tests/test-multi-catalog.js"
       - "tests/test-livetgtv.js"
+      - "tests/test-jiotv-plus.js"
       - ".github/workflows/build.yml"
   push:
     branches:
@@ -26,6 +27,7 @@ on:
       - "tests/test-multi-stream.js"
       - "tests/test-multi-catalog.js"
       - "tests/test-livetgtv.js"
+      - "tests/test-jiotv-plus.js"
       - ".github/workflows/build.yml"
   workflow_dispatch:
 
@@ -62,6 +64,12 @@ jobs:
           test -s dist/livetgtv/meta.js
           test -s dist/livetgtv/stream.js
           test -s dist/livetgtv/catalog.js
+          test -s dist/jiotvplus/posts.js
+          test -s dist/jiotvplus/meta.js
+          test -s dist/jiotvplus/stream.js
+          test -s dist/jiotvplus/episodes.js
+          test -s dist/jiotvplus/catalog.js
+          test -s dist/jiotvplus/settings.js
       - name: Run MultiMovies episode regression tests
         run: node tests/test-multi.js
       - name: Run MultiMovies stream regression tests
@@ -70,6 +78,8 @@ jobs:
         run: node tests/test-multi-catalog.js
       - name: Run LiveTGTV M3U playlist regression tests
         run: node tests/test-livetgtv.js
+      - name: Run JioTV Plus category and player-switching tests
+        run: node tests/test-jiotv-plus.js
       - name: Validate generated JavaScript syntax
         run: |
           for file in dist/multi/catalog.js dist/multi/posts.js dist/multi/meta.js dist/multi/episodes.js dist/multi/stream.js dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/stream.js; do
@@ -95,14 +105,15 @@ jobs:
         run: |
           MULTI_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'multi').version")"
           LIVETGTV_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'livetgtv').version")"
-          TAG="vega-providers-multi-$MULTI_VERSION-livetgtv-$LIVETGTV_VERSION"
+          JIOTV_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'jiotvplus').version")"
+          TAG="vega-providers-multi-$MULTI_VERSION-livetgtv-$LIVETGTV_VERSION-jiotvplus-$JIOTV_VERSION"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists."
             exit 0
           fi
           gh release create "$TAG" \
             --target "$(git rev-parse HEAD)" \
-            --title "MultiMovies $MULTI_VERSION + LiveTGTV $LIVETGTV_VERSION" \
+            --title "MultiMovies $MULTI_VERSION + LiveTGTV $LIVETGTV_VERSION + JioTV Plus $JIOTV_VERSION" \
             --notes "## Provider updates
 
           **MultiMovies $MULTI_VERSION**
@@ -117,4 +128,9 @@ jobs:
           - Refreshes stream metadata from the playlist at playback time to avoid stale signed URLs and cookies.
           - Removes the site channel API and watch-page resolver dependency.
 
-          Both provider bundles are generated and regression-tested by this workflow."
+          **JioTV Plus $JIOTV_VERSION**
+          - Adds JioTV live channels grouped by category and language.
+          - Adds OTP sign-in and fresh HLS/DASH playback resolution.
+          - Adds in-player channel switching through category groups in Vega episode selection.
+
+          All provider bundles are generated and regression-tested by this workflow."
