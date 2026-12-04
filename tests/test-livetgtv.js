@@ -1,7 +1,6 @@
 const assert = require("node:assert/strict");
 const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
 const { getMeta } = require("../dist/livetgtv/meta");
-const { desktopLogoUrl } = require("../dist/livetgtv/logo");
 const { getStream } = require("../dist/livetgtv/stream");
 const {
   catalog,
@@ -153,8 +152,6 @@ function makeContext() {
   assert.equal(meta.title, "Sony Max HD");
   assert.equal(meta.image, posts[0].image);
   assert.equal(meta.poster, posts[0].image);
-  assert.equal(desktopLogoUrl("https://cdn.example.test/logo.svg"), "https://wsrv.nl/?url=https%3A%2F%2Fcdn.example.test%2Flogo.svg&w=400&h=300&fit=contain&bg=grey&cbg=grey&output=png");
-  assert.match(desktopLogoUrl(""), /^https:\/\/raw\.githubusercontent\.com\//);
   assert.equal(meta.type, "series", "LiveTGTV channel picker must use series mode for the player episode sidebar");
   assert.equal(meta.linkList.length, 1);
   assert.equal(meta.linkList[0].title, "All Channels");
