@@ -114,7 +114,7 @@ function parseVlcOption(line: string, headers: Record<string, string>): void {
 }
 
 function parseExtHttp(line: string, headers: Record<string, string>): void {
-  const raw = line.slice("#EXTHTTP:".length).trim();
+  const raw = cleanM3uValue(line.slice("#EXTHTTP:".length).trim());
   try {
     const value = JSON.parse(raw);
     if (!value || typeof value !== "object" || Array.isArray(value)) return;
@@ -288,7 +288,7 @@ export function parsePlaylist(data: unknown): Channel[] {
       const property = line.slice("#KODIPROP:".length);
       const separator = property.indexOf("=");
       if (separator < 0) continue;
-      const name = property.slice(0, separator).trim().toLowerCase();
+      const name = cleanM3uValue(property.slice(0, separator)).trim().toLowerCase();
       const value = cleanM3uValue(property.slice(separator + 1));
       if (name.endsWith("manifest_type")) current.manifestType = value;
       else if (name.endsWith("license_type")) current.licenseType = value;
