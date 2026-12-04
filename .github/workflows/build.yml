@@ -121,13 +121,13 @@ jobs:
           - Supports data-original, responsive srcset/picture sources, and CSS background posters.
 
           **LiveTGTV $LIVETGTV_VERSION**
-          - Uses the public extended M3U playlist as the only channel and stream source.
-          - Groups same-name channel records into one tile and retains separate provider URLs as selectable servers.
-          - Uses one All Channels row for Vega Desktop so the app does not download the full M3U once per category in parallel; category labels remain on cards.
-          - Keeps raster logos on their original playlist image hosts and converts SVG only; adds the full named channel list to the in-player episode sidebar with a hosted SVG fallback.
-          - Preserves channel categories, HLS/DASH types, per-channel user-agent/cookie headers, and playlist-provided ClearKey metadata.
-          - Refreshes stream metadata from the playlist at playback time to avoid stale signed URLs and cookies.
-          - Removes the site channel API and watch-page resolver dependency.
+          - Keeps the extended M3U as the full channel catalogue and resilient playback fallback.
+          - Matches channel names against the official /api/public/channels index to use the website's preferred artwork URLs.
+          - Resolves relative /api/public/ls-image logo paths and keeps raster artwork on its original HTTPS host without a third-party image proxy.
+          - Calls /api/public/channels/{tvg-id} immediately before playback to obtain fresh signed sources and current ClearKey metadata.
+          - Normalizes both documented ClearKey response formats and avoids forwarding playlist Cookie/User-Agent headers to official signed sources.
+          - Retains M3U alternate servers, categories, and their original headers/cookies whenever the official resolver does not return a playable source.
+          - Keeps the All Channels in-player episode sidebar for one-swipe channel switching.
 
           **JioTV Plus $JIOTV_VERSION**
           - Adds JioTV live channels grouped by category and language.
