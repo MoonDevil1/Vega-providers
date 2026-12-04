@@ -187,7 +187,10 @@ function makeContext() {
     "resolve website-relative channel artwork to HTTPS");
   assert.equal(posts[0].tag, "Movies");
   assert.equal(posts[0].cornerTag, "LIVE");
-  assert.equal(context.calls.length, 1, "the channel catalogue should be cached briefly");
+  assert.equal(context.calls.filter((entry) => entry.url === playlistUrl).length, 1,
+    "the M3U channel catalogue should be cached briefly");
+  assert.equal(context.calls.filter((entry) => entry.url === publicChannelsUrl).length, 1,
+    "the official artwork catalogue should be cached briefly");
 
   const movies = await getPosts({
     filter: "group:Movies",
