@@ -8,6 +8,7 @@ import {
   searchChannels,
 } from "./playlist";
 import { desktopLogoUrl } from "./logo";
+import { applyWebsiteLogos } from "./site";
 
 function toPost(channel: Channel): Post {
   return {
@@ -62,7 +63,8 @@ export async function getPosts({
       ? await channelsByLanguage(selected.value, providerContext, signal)
       : await channelsByCategory(selected.value, providerContext, signal);
   const offset = (Math.max(1, page) - 1) * 40;
-  return items.slice(offset, offset + 40).map(toPost);
+  const pageItems = items.slice(offset, offset + 40);
+  return (await applyWebsiteLogos(pageItems, providerContext)).map(toPost);
 }
 
 export async function getSearchPosts({
@@ -80,5 +82,6 @@ export async function getSearchPosts({
   if (!query) return [];
   const matched = await searchChannels(query, providerContext, signal);
   const offset = (Math.max(1, page) - 1) * 40;
-  return matched.slice(offset, offset + 40).map(toPost);
+  const pageItems = matched.slice(offset, offset + 40);
+  return (await applyWebsiteLogos(pageItems, providerContext)).map(toPost);
 }
