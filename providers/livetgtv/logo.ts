@@ -18,7 +18,7 @@ export function desktopLogoUrl(
   if (!raw) return fallbackLogoUrl;
 
   try {
-    const url = new URL(raw);
+    const url = new URL(raw, "https://livetgtv.lovable.app/");
     if (url.protocol !== "http:" && url.protocol !== "https:") return fallbackLogoUrl;
 
     const isSvg = /\.svg(?:$|[?#])/i.test(url.pathname + url.search);
