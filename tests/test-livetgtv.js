@@ -108,6 +108,16 @@ function makeContext() {
                 },
               };
             }
+            if (id === "165") {
+              return {
+                data: {
+                  id,
+                  name: "Zee Cinema HD",
+                  sources: ["https://official.example.test/zee/index.mpd?token=api"],
+                  drm: { type: "clearkey", clearKeys: { [keyId]: key } },
+                },
+              };
+            }
             return { data: { id, sources: [] } };
           }
           throw new Error("Unexpected LiveTGTV request: " + url);
@@ -246,10 +256,15 @@ function makeContext() {
     type: "movie",
     providerContext: context.context,
   });
-  assert.equal(zeeStreams.length, 2);
-  assert.equal(zeeStreams[1].link, "https://backup.example.test/zee/index.mpd");
-  assert.equal(zeeStreams[1].server.includes("backup.example.test"), true);
-  assert.equal(zeeStreams[1].headers.Cookie, "session=zee-backup");
+  assert.equal(zeeStreams.length, 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(zeeStreams[0].drm)), {
+    type: "clearkey",
+    clearKeys: { [keyId]: key },
+  }, "the official resolver's clearKeys map format must remain supported");
+  assert.equal(zeeStreams[1].link, "https://cdn.example.test/zee/index.mpd");
+  assert.equal(zeeStreams[2].link, "https://backup.example.test/zee/index.mpd");
+  assert.equal(zeeStreams[2].server.includes("backup.example.test"), true);
+  assert.equal(zeeStreams[2].headers.Cookie, "session=zee-backup");
 
   const aajTak = await getStream({
     link: posts[2].link,
