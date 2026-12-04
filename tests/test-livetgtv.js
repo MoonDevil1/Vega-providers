@@ -123,7 +123,7 @@ function makeContext() {
   });
   assert.equal(posts.length, 3);
   assert.equal(posts[0].title, "Sony Max HD");
-  assert.match(posts[0].image, /^https:\/\/wsrv\.nl\/\?url=/, "Desktop artwork must be a PNG image URL");
+  assert.equal(posts[0].image, "https://cdn.example.test/logos/Sony_MAX.png", "keep source PNG logos on their original host");
   assert.equal(posts[0].tag, "Movies");
   assert.equal(posts[0].cornerTag, "LIVE");
   assert.equal(context.calls.length, 1, "the channel catalogue should be cached briefly");
@@ -150,8 +150,8 @@ function makeContext() {
     providerContext: context.context,
   });
   assert.equal(meta.title, "Sony Max HD");
-  assert.match(meta.image, /^https:\/\/wsrv\.nl\/\?url=/);
-  assert.match(meta.poster, /^https:\/\/wsrv\.nl\/\?url=/);
+  assert.equal(meta.image, posts[0].image);
+  assert.equal(meta.poster, posts[0].image);
   assert.equal(meta.type, "series", "LiveTGTV channel picker must use series mode for the player episode sidebar");
   assert.equal(meta.linkList.length, 1);
   assert.equal(meta.linkList[0].title, "All Channels");
@@ -160,7 +160,7 @@ function makeContext() {
   assert.deepEqual(channelRows.map((item) => item.title), ["Sony Max HD", "Zee Cinema HD", "Aaj Tak"]);
   assert.equal(channelRows[0].link, posts[0].link, "the clicked channel must remain the initial selection");
   assert.equal(channelRows[0].type, "series");
-  assert.match(channelRows[0].image, /^https:\/\/wsrv\.nl\/\?url=/);
+  assert.equal(channelRows[0].image, posts[0].image);
   assert.equal(channelRows[1].description, "Movies");
   assert.equal(meta.webUrl, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Movies"]);
@@ -215,13 +215,11 @@ function makeContext() {
   assert.equal(downloadStreams.length, 0,
     "ClearKey-protected live streams are not exposed as downloads");
 
-  // Vega Desktop invokes catalog() and genres() without arguments.
-  // Keep the fallback lists complete when no ProviderContext is supplied.
+  // Vega Desktop loads each catalogue row in a separate worker and requests
+  // every row concurrently. A single All Channels row avoids dozens of
+  // simultaneous downloads of the same M3U.
   const desktopCatalog = await catalog();
-  for (const group of ["Lifestyle", "Bengali", "Kannada", "Kids", "Bangla"]) {
-    assert.equal(desktopCatalog.some((item) => item.title === group), true,
-      "Desktop catalog must include playlist group " + group);
-  }
+  assert.deepEqual(desktopCatalog, [{ title: "All Channels", filter: "all" }]);
   const desktopGenres = await genres();
   for (const language of ["Bengali", "Kannada", "Bangla"]) {
     assert.equal(desktopGenres.some((item) => item.title === language), true,

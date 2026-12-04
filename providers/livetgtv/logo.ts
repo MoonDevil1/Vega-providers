@@ -1,9 +1,10 @@
 const fallbackLogoUrl = "https://raw.githubusercontent.com/MoonDevil1/Vega-providers/main/assets/livetgtv/channel.svg";
 
 /**
- * Route playlist artwork through an image CDN that always returns PNG.
- * Vega Desktop's home cards and episode sidebar use ordinary HTTPS images;
- * some playlist logo hosts serve formats/headers that the WebView fails to decode.
+ * Keep raster logos on their original host. The website and mobile player use
+ * the same public image URLs; proxying every logo through a third-party host
+ * can make them fail in the Windows WebView. Only convert SVGs, which are not
+ * decoded consistently by every Vega image surface.
  */
 export function desktopLogoUrl(
   value: string,
@@ -19,6 +20,9 @@ export function desktopLogoUrl(
   try {
     const url = new URL(raw);
     if (url.protocol !== "http:" && url.protocol !== "https:") return fallbackLogoUrl;
+
+    const isSvg = /\.svg(?:$|[?#])/i.test(url.pathname + url.search);
+    if (!isSvg) return url.href;
 
     const size = layout === "poster"
       ? "w=300&h=450"

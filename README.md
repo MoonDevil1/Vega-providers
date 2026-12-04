@@ -12,7 +12,9 @@ Community providers for Vega: MultiMovies, LiveTGTV and JioTV Plus. This reposit
 ### LiveTGTV
 - Uses the public extended M3U playlist as its channel catalogue and stream source.
 - Groups same-name channel records into one tile while retaining each unique provider URL as a selectable Vega server.
-- Preserves channel logos, categories, HLS/DASH types, per-channel user-agent/cookie headers, and playlist-provided ClearKey metadata.
+- Uses one All Channels home row in Vega Desktop to avoid the app launching a separate full-playlist download for every category row in parallel; channel category labels remain visible on cards.
+- Keeps raster logos on their original playlist image hosts and converts only SVG logos to PNG.
+- Preserves channel categories, HLS/DASH types, per-channel user-agent/cookie headers, and playlist-provided ClearKey metadata.
 - Refreshes stream metadata when playback starts so expiring signed URLs and cookies are not reused.
 
 ### JioTV Plus

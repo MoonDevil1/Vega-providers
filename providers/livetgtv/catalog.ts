@@ -46,6 +46,13 @@ async function getAvailableGroups(params?: CatalogParams): Promise<string[]> {
 
 /** Load the complete category list from the same playlist that powers the channel grid. */
 export async function catalog(params?: CatalogParams): Promise<Catalog[]> {
+  // Vega Desktop loads every catalogue row in parallel, with each provider
+  // call running in its own worker. Use one row there to avoid downloading
+  // the full M3U once per category. Channel category tags remain on each post.
+  if (!params?.providerContext) {
+    return [{ title: "All Channels", filter: "all" }];
+  }
+
   const groups = await getAvailableGroups(params);
   return [
     { title: "All Channels", filter: "all" },
