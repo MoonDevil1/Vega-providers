@@ -1,6 +1,7 @@
 import { Info, ProviderContext } from "../types";
 import { channelId, channelLink, channels, findChannel } from "./playlist";
 import { desktopLogoUrl } from "./logo";
+import { applyWebsiteLogos } from "./site";
 
 /**
  * Each channel is exposed as a selectable direct-link row. Setting the row
@@ -31,8 +32,10 @@ export async function getMeta({
     channel,
     ...allChannels.filter((item) => item.id !== channel.id),
   ];
-  const groups = channel.groups.length ? channel.groups : ["Live TV"];
-  const directLinks = orderedChannels.map((item) => ({
+  const channelsWithLogos = await applyWebsiteLogos(orderedChannels, providerContext);
+  const selectedChannel = channelsWithLogos[0];
+  const groups = selectedChannel.groups.length ? selectedChannel.groups : ["Live TV"];
+  const directLinks = channelsWithLogos.map((item) => ({
     title: item.title,
     link: channelLink(item.id),
     type: "series" as const,
