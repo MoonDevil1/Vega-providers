@@ -1,5 +1,5 @@
 import { Info, ProviderContext } from "../types";
-import { channelId, channels, findChannel } from "./playlist";
+import { channelId, channelLink, channels, findChannel } from "./playlist";
 import { desktopLogoUrl } from "./logo";
 
 /**
@@ -34,7 +34,7 @@ export async function getMeta({
   const groups = channel.groups.length ? channel.groups : ["Live TV"];
   const directLinks = orderedChannels.map((item) => ({
     title: item.title,
-    link: "livetgtv://channel/" + encodeURIComponent(item.id),
+    link: channelLink(item.id),
     type: "series" as const,
     image: desktopLogoUrl(item.image),
     description: item.category || item.groups[0] || "Live TV",
