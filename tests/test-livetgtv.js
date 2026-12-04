@@ -2,6 +2,8 @@ const assert = require("node:assert/strict");
 const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
 const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
+const publicChannelsUrl = "https://livetgtv.lovable.app/api/public/channels";
+const publicChannelUrl = (id) => publicChannelsUrl + "/" + encodeURIComponent(id);
 const {
   catalog,
   genres,
@@ -48,6 +50,8 @@ const playlistFixture = [
 function makeContext() {
   const calls = [];
   const store = new Map();
+  const officialKeyId = "c".repeat(32);
+  const officialKey = "d".repeat(32);
   return {
     calls,
     context: {
@@ -59,10 +63,64 @@ function makeContext() {
       axios: {
         get: async (url, config = {}) => {
           calls.push({ url, config });
-          assert.equal(url, playlistUrl);
-          assert.equal(config.timeout, 20000);
-          assert.equal(config.responseType, "text");
-          return { data: playlistFixture };
+          if (url === playlistUrl) {
+            assert.equal(config.timeout, 20000);
+            assert.equal(config.responseType, "text");
+            return { data: playlistFixture };
+          }
+          if (url === publicChannelsUrl) {
+            assert.equal(config.timeout, 15000);
+            assert.equal(config.responseType, "json");
+            return {
+              data: {
+                count: 2,
+                channels: [
+                  {
+                    id: "sl-sony-max-hd",
+                    name: "Sony MAX HD",
+                    logo: "https://images.example.test/logos/Sony_MAX_HD.png",
+                  },
+                  {
+                    id: "sl-zee-cinema-hd",
+                    name: "Zee Cinema HD",
+                    logo: "/api/public/ls-image/zee-cinema-hd",
+                  },
+                ],
+              },
+            };
+          }
+          if (url.startsWith(publicChannelsUrl + "/")) {
+            assert.equal(config.timeout, 12000);
+            assert.equal(config.responseType, "json");
+            const id = decodeURIComponent(url.slice((publicChannelsUrl + "/").length));
+            if (id === "476") {
+              return {
+                data: {
+                  id,
+                  name: "Sony MAX HD",
+                  category: "Movies",
+                  sources: ["https://official.example.test/sony/index.mpd?token=api"],
+                  drm: {
+                    type: "clearkey",
+                    keyId: officialKeyId,
+                    key: officialKey,
+                  },
+                },
+              };
+            }
+            if (id === "165") {
+              return {
+                data: {
+                  id,
+                  name: "Zee Cinema HD",
+                  sources: ["https://official.example.test/zee/index.mpd?token=api"],
+                  drm: { type: "clearkey", clearKeys: { [keyId]: key } },
+                },
+              };
+            }
+            return { data: { id, sources: [] } };
+          }
+          throw new Error("Unexpected LiveTGTV request: " + url);
         },
       },
     },
@@ -123,10 +181,16 @@ function makeContext() {
   });
   assert.equal(posts.length, 3);
   assert.equal(posts[0].title, "Sony Max HD");
-  assert.equal(posts[0].image, "https://cdn.example.test/logos/Sony_MAX.png", "keep source PNG logos on their original host");
+  assert.equal(posts[0].image, "https://images.example.test/logos/Sony_MAX_HD.png",
+    "prefer the website catalogue artwork when it has an exact channel-name match");
+  assert.equal(posts[1].image, "https://livetgtv.lovable.app/api/public/ls-image/zee-cinema-hd",
+    "resolve website-relative channel artwork to HTTPS");
   assert.equal(posts[0].tag, "Movies");
   assert.equal(posts[0].cornerTag, "LIVE");
-  assert.equal(context.calls.length, 1, "the channel catalogue should be cached briefly");
+  assert.equal(context.calls.filter((entry) => entry.url === playlistUrl).length, 1,
+    "the M3U channel catalogue should be cached briefly");
+  assert.equal(context.calls.filter((entry) => entry.url === publicChannelsUrl).length, 1,
+    "the official artwork catalogue should be cached briefly");
 
   const movies = await getPosts({
     filter: "group:Movies",
@@ -161,6 +225,7 @@ function makeContext() {
   assert.equal(channelRows[0].link, posts[0].link, "the clicked channel must remain the initial selection");
   assert.equal(channelRows[0].type, "series");
   assert.equal(channelRows[0].image, posts[0].image);
+  assert.equal(channelRows[1].image, posts[1].image);
   assert.equal(channelRows[1].description, "Movies");
   assert.equal(meta.webUrl, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Movies"]);
@@ -171,29 +236,38 @@ function makeContext() {
     type: "movie",
     providerContext: context.context,
   });
-  assert.equal(context.calls.length, callsBeforePlayback + 1,
-    "playback must make one fresh playlist request to obtain current signed URLs and cookies");
-  assert.equal(sonyStreams.length, 2);
+  assert.equal(context.calls.length, callsBeforePlayback + 2,
+    "playback must refresh the M3U and resolve the current official channel source");
+  assert.equal(sonyStreams.length, 3);
+  assert.equal(sonyStreams[0].server.startsWith("LiveTGTV Official"), true);
   assert.equal(sonyStreams[0].type, "mpd");
-  assert.equal(sonyStreams[0].link, "https://cdn.example.test/sony/index.mpd?token=primary");
-  assert.equal(sonyStreams[0].headers.Cookie, "session=sony; token=playlist-cookie");
-  assert.equal(sonyStreams[0].headers["User-Agent"], "Vega Test Player/1.0");
+  assert.equal(sonyStreams[0].link, "https://official.example.test/sony/index.mpd?token=api");
+  assert.equal(sonyStreams[0].headers, undefined,
+    "official signed URLs must not inherit M3U Cookie or User-Agent headers");
   assert.deepEqual(JSON.parse(JSON.stringify(sonyStreams[0].drm)), {
     type: "clearkey",
-    clearKeys: { [keyId]: key },
+    clearKeys: { ["c".repeat(32)]: "d".repeat(32) },
   });
-  assert.equal(sonyStreams[1].server.includes("Server 2"), true);
-  assert.equal(sonyStreams[1].link, "https://backup.example.test/sony/index.mpd?token=backup");
+  assert.equal(sonyStreams[1].link, "https://cdn.example.test/sony/index.mpd?token=primary");
+  assert.equal(sonyStreams[1].headers.Cookie, "session=sony; token=playlist-cookie");
+  assert.equal(sonyStreams[1].headers["User-Agent"], "Vega Test Player/1.0");
+  assert.equal(sonyStreams[2].server.includes("Server 2"), true);
+  assert.equal(sonyStreams[2].link, "https://backup.example.test/sony/index.mpd?token=backup");
 
   const zeeStreams = await getStream({
     link: posts[1].link,
     type: "movie",
     providerContext: context.context,
   });
-  assert.equal(zeeStreams.length, 2);
-  assert.equal(zeeStreams[1].link, "https://backup.example.test/zee/index.mpd");
-  assert.equal(zeeStreams[1].server.includes("backup.example.test"), true);
-  assert.equal(zeeStreams[1].headers.Cookie, "session=zee-backup");
+  assert.equal(zeeStreams.length, 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(zeeStreams[0].drm)), {
+    type: "clearkey",
+    clearKeys: { [keyId]: key },
+  }, "the official resolver's clearKeys map format must remain supported");
+  assert.equal(zeeStreams[1].link, "https://cdn.example.test/zee/index.mpd");
+  assert.equal(zeeStreams[2].link, "https://backup.example.test/zee/index.mpd");
+  assert.equal(zeeStreams[2].server.includes("backup.example.test"), true);
+  assert.equal(zeeStreams[2].headers.Cookie, "session=zee-backup");
 
   const aajTak = await getStream({
     link: posts[2].link,
@@ -233,8 +307,11 @@ function makeContext() {
   const dynamicGenres = await genres({ providerContext: context.context });
   assert.equal(Array.isArray(dynamicGenres), true);
 
-  assert.equal(context.calls.every((entry) => entry.url === playlistUrl), true,
-    "catalogue, metadata and playback must only fetch the public M3U playlist");
+  assert.equal(context.calls.every((entry) =>
+    entry.url === playlistUrl ||
+    entry.url === publicChannelsUrl ||
+    entry.url.startsWith(publicChannelsUrl + "/")
+  ), true, "LiveTGTV requests must stay within its official public API and playlist");
 
   const onlyChannels = await channels(context.context);
   assert.equal(onlyChannels.length, 3);

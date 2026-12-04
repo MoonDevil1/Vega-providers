@@ -10,12 +10,12 @@ Community providers for Vega: MultiMovies, LiveTGTV and JioTV Plus. This reposit
 - Resolve supported source servers into playable media streams and preserve available quality, subtitle, and playback metadata.
 
 ### LiveTGTV
-- Uses the public extended M3U playlist as its channel catalogue and stream source.
-- Groups same-name channel records into one tile while retaining each unique provider URL as a selectable Vega server.
-- Uses one All Channels home row in Vega Desktop to avoid the app launching a separate full-playlist download for every category row in parallel; channel category labels remain visible on cards.
-- Keeps raster logos on their original playlist image hosts and converts only SVG logos to PNG.
-- Preserves channel categories, HLS/DASH types, per-channel user-agent/cookie headers, and playlist-provided ClearKey metadata.
-- Refreshes stream metadata when playback starts so expiring signed URLs and cookies are not reused.
+- Uses the public extended M3U playlist as its full channel catalogue and fallback source list.
+- Enriches channel artwork from LiveTGTV's public channel index, including its own live-event image endpoints and relative logo paths.
+- Groups same-name M3U records into one tile and retains unique provider URLs as alternate servers.
+- Uses one All Channels home row in Vega Desktop and exposes the named channel list in the in-player episode sidebar for channel switching.
+- Resolves current signed stream URLs and ClearKey data from LiveTGTV's per-channel API immediately before playback.
+- Falls back to freshly loaded M3U servers and their headers/cookies when the official resolver has no source for a channel.
 
 ### JioTV Plus
 - Fetches Jio's live channel list dynamically, including channel IDs, logos, categories, languages, and HD/SD metadata.
