@@ -45,6 +45,7 @@ function contextFactory(){
   const test=contextFactory();
   assert.equal(getChannelCategory(metas[0]),"Sports");
   assert.equal(getChannelCategory({id:makeId("Plus Test2 HD","https://img.media.jio.com/test.jpg","News"),name:"Plus Test2 HD"}),"Other");
+  assert.equal(getChannelCategory({id:makeId("PlusTest3HD","https://img.media.jio.com/test3.jpg","Sports"),name:"PlusTest3HD"}),"Other");
 
   const shelves=await catalog({providerContext:test.ctx});
   assert.deepEqual(shelves.map(x=>x.title),["All Channels","News","Sports","Movies"]);
