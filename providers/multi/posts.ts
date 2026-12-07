@@ -64,7 +64,7 @@ function getPosterSrc(imgElement: any, cardElement?: any): string {
     // Prefer the actual rendered image like Vega's reference provider. Use
     // lazy attributes only when src is absent or a known placeholder.
     const src = String(imgElement.attr("src") || "").trim();
-    const isPlaceholder = /placeholder|transparent|blank\\.gif|no[-_]?image|spacer\\.gif/i.test(src);
+    const isPlaceholder = /placeholder|transparent|blank\.gif|no[-_]?image|spacer\.gif/i.test(src);
     if (src && !isPlaceholder) add(src);
 
     for (const attr of ["data-src", "data-lazy-src", "data-original", "data-lazy", "data-image", "data-poster"]) {
