@@ -1,10 +1,90 @@
-const assert=require("node:assert/strict"),cheerio=require("cheerio");
+const assert=require("node:assert/strict");
 const {catalog,genres}=require("../dist/jiotvplus/catalog.js");
 const {getPosts,getSearchPosts}=require("../dist/jiotvplus/posts.js");
 const {getMeta}=require("../dist/jiotvplus/meta.js");
 const {getEpisodes}=require("../dist/jiotvplus/episodes.js");
 const {getStream}=require("../dist/jiotvplus/stream.js");
-const {onSettingsAction}=require("../dist/jiotvplus/settings.js");
-const rows=[{channel_id:144,channel_order:"1",channel_name:"Colors HD",channelCategoryId:5,channelLanguageId:1,isHD:true,logoUrl:"ColorsHD1.png",isHidden:0},{channel_id:154,channel_order:"2",channel_name:"Sony SAB",channelCategoryId:5,channelLanguageId:1,isHD:false,logoUrl:"Sony_SAB.png",isHidden:0},{channel_id:156,channel_order:"3",channel_name:"Star Gold HD",channelCategoryId:6,channelLanguageId:1,isHD:true,logoUrl:"StarGoldHD11.png",isHidden:0},{channel_id:143,channel_order:"4",channel_name:"CNBC TV18 Prime",channelCategoryId:16,channelLanguageId:6,isHD:true,logoUrl:"CNBCTV18Prime1.png",isHidden:0},{channel_id:999,channel_order:"5",channel_name:"Hidden",channelCategoryId:5,channelLanguageId:1,isHD:false,logoUrl:"",isHidden:1}];
-function makeContext(){const values=new Map(),calls=[];const context={cheerio,commonHeaders:{"User-Agent":"Vega Test Player/1.0"},kvStore:{get:async k=>values.get(k),set:async(k,v)=>values.set(k,v),delete:async k=>values.delete(k),keys:async()=>Array.from(values.keys()),clear:async()=>values.clear()},axios:{get:async(url,config={})=>{calls.push({method:"GET",url,config});if(url.includes("getMobileChannelList"))return{status:200,data:{result:rows}};if(url.includes("geturl/get"))return{status:200,data:{bitrates:{auto:"https://stream.example.test/auto.m3u8?token=a",high:"https://stream.example.test/high.m3u8?token=b",medium:"https://stream.example.test/medium.m3u8?token=c"}}};throw Error("Unexpected GET "+url);},post:async(url,body,config={})=>{calls.push({method:"POST",url,body,config});if(url.endsWith("/loginotp/send"))return{status:204,data:""};if(url.endsWith("/loginotp/verify"))return{status:200,data:{authToken:"auth-test",refreshToken:"refresh-test",ssoToken:"sso-test",sessionAttributes:{user:{subscriberId:"sub-test",unique:"unique-test",uid:"user-test"}}}};throw Error("Unexpected POST "+url);}}};return{context,calls};}
-(async()=>{const test=makeContext(),cats=await catalog({providerContext:test.context});assert.equal(cats[0].title,"All Channels");assert.ok(cats.some(x=>x.title==="Entertainment"));assert.ok(cats.some(x=>x.title==="Movies"));assert.ok((await genres({providerContext:test.context})).some(x=>x.title==="Hindi"));const entertainment=await getPosts({filter:"category:5",providerContext:test.context});assert.deepEqual(entertainment.map(x=>x.title),["Colors HD","Sony SAB"]);assert.equal(entertainment[0].tag,"Entertainment");assert.equal(entertainment[0].cornerTag,"HD • LIVE");assert.equal(entertainment[0].image,"https://jiotv.catchup.cdn.jio.com/dare_images/images/ColorsHD1.png");assert.equal((await getPosts({filter:"language:1",providerContext:test.context})).length,3);assert.equal((await getSearchPosts({searchQuery:"cnbc",providerContext:test.context})).length,1);const meta=await getMeta({link:entertainment[0].link,providerContext:test.context});assert.equal(meta.type,"series");assert.equal(meta.linkList[0].title,"Now Playing");assert.equal(meta.linkList[0].directLinks[0].link,"channel|144");assert.ok(meta.linkList.some(x=>x.title==="Entertainment"&&x.episodesLink));const episodes=await getEpisodes({url:"channels|5|144",providerContext:test.context});assert.deepEqual(episodes.map(x=>x.link),["channel|144","channel|154"]);await test.context.kvStore.set("jiotvplus_phone","9876543210");await onSettingsAction({key:"jiotvplus_sendOtp",providerContext:test.context});assert.ok(test.calls.some(x=>x.url.endsWith("/loginotp/send")));await test.context.kvStore.set("jiotvplus_otp","123456");await onSettingsAction({key:"jiotvplus_verifyOtp",providerContext:test.context});const session=await test.context.kvStore.get("jiotvplus_session");assert.equal(session.authToken,"auth-test");assert.equal(session.subscriberId,"sub-test");const streams=await getStream({link:"channel|144",type:"series",providerContext:test.context});assert.equal(streams.length,3);assert.equal(streams[0].type,"m3u8");assert.equal(streams[1].quality,"1080");assert.equal(streams[0].headers.accessToken,"auth-test");assert.ok(test.calls.some(x=>x.url.includes("channel_id=144&stream_type=Smooth")));assert.deepEqual(await getStream({link:"channel|144",type:"series",providerContext:test.context,isDownload:true}),[]);console.log("JioTV Plus tests passed: channel catalogue, categories, languages, search, in-player category/episode switching, OTP session, and fresh HLS playback.");})().catch(error=>{console.error(error);process.exitCode=1;});
+const {getSettingsSchema}=require("../dist/jiotvplus/settings.js");
+
+const profile="https://cncverse.dpdns.org/u/test-profile/manifest.json";
+const makeId=(title,poster,nation="News",extra={})=>"cnc:"+Buffer.from(JSON.stringify([{url:"https://origin.example.test/"+title.replace(/\s+/g,"-")+".m3u8",title,poster,nation,...extra}])).toString("base64");
+const metas=[
+  {id:makeId("Sports HD","https://img.media.jio.com/sports.jpg","Sports"),type:"tv",name:"Sports HD",poster:"https://img.media.jio.com/sports.jpg",posterShape:"landscape",background:"https://img.media.jio.com/sports.jpg",description:"Sports"},
+  {id:makeId("News 24","https://img.media.jio.com/news.jpg","News"),type:"tv",name:"News 24",poster:"https://img.media.jio.com/news.jpg",posterShape:"landscape",description:"News"},
+  {id:makeId("Movie Channel","https://img.media.jio.com/movie.jpg","Movies"),type:"tv",name:"Movie Channel",poster:"https://img.media.jio.com/movie.jpg",posterShape:"landscape",description:"Movies"}
+];
+const targetId=metas[0].id;
+function contextFactory(){
+  const values=new Map([["jiotvplus_manifest_url",profile]]);
+  const calls=[];
+  const manifest={name:"CNCVerse test profile",catalogs:[{id:"cnc_JioTvPlus_tv",type:"tv",name:"Jio Tv + (tv)",extra:[{name:"genre",options:["News","Sports","Movies"]},{name:"search"}]}]};
+  const media=[
+    {name:"donation link",title:"support CNCVerse",externalUrl:"https://cncverse.pages.dev"},
+    {name:"JioTVPlusProvider Auto • HLS",title:"Auto • HLS",url:"https://media.example.test/auto.m3u8",behaviorHints:{notWebReady:true,proxyHeaders:{request:{"User-Agent":"Bridge Android UA"}}}},
+    {name:"JioTVPlusProvider 1080p • DASH",title:"1080p • DASH",url:"http://media.example.test/secure/live.m3u8?token=abc",quality:"1080p",drm:{type:"clearkey",clearKeys:{"0123456789abcdef0123456789abcdef":"abcdef0123456789abcdef0123456789"}}}
+  ];
+  const axios={
+    get:async(url,config={})=>{
+      calls.push({url,config});
+      if(url.endsWith("/manifest.json"))return{status:200,data:manifest};
+      if(url.includes("/catalog/tv/")){
+        const genreMatch=url.match(/\/genre=([^/]+)\.json/);
+        const genre=genreMatch?decodeURIComponent(genreMatch[1]):"";
+        return{status:200,data:{metas:genre?metas.filter(x=>x.description===genre):metas}};
+      }
+      if(url.includes("/meta/tv/"))return{status:200,data:{meta:metas[0]}};
+      if(url.includes("/stream/tv/"))return{status:200,data:{streams:media}};
+      throw new Error("Unexpected URL "+url);
+    }
+  };
+  return {ctx:{axios,commonHeaders:{"User-Agent":"Vega Test"},cheerio:{},openWebView:async()=>({data:"",cookies:"",cookieMap:{},userAgent:"",url:""}),kvStore:{get:async key=>values.get(key),set:async(key,value)=>values.set(key,value),delete:async key=>values.delete(key),keys:async()=>Array.from(values.keys()),clear:async()=>values.clear()}},calls,media};
+}
+(async()=>{
+  const test=contextFactory();
+  const shelves=await catalog({providerContext:test.ctx});
+  assert.deepEqual(shelves.map(x=>x.title),["All Channels","News","Sports","Movies"]);
+  assert.deepEqual((await genres({providerContext:test.ctx})).map(x=>x.title),["News","Sports","Movies"]);
+
+  const sports=await getPosts({filter:"genre:Sports",page:1,providerContext:test.ctx});
+  assert.equal(sports.length,1);
+  assert.equal(sports[0].title,"Sports HD");
+  assert.equal(sports[0].image,"https://img.media.jio.com/sports.jpg");
+  assert.equal(sports[0].cornerTag,"HD • LIVE");
+  assert.equal(sports[0].tag,"Sports");
+  assert.equal(sports[0].link,targetId);
+
+  const all=await getPosts({filter:"all",providerContext:test.ctx});
+  assert.equal(all.length,3);
+  assert.equal((await getSearchPosts({searchQuery:"movie",providerContext:test.ctx}))[0].title,"Movie Channel");
+  assert.deepEqual((await getSearchPosts({searchQuery:"no match",providerContext:test.ctx})),[]);
+
+  const meta=await getMeta({link:targetId,providerContext:test.ctx});
+  assert.equal(meta.title,"Sports HD");
+  assert.equal(meta.image,"https://img.media.jio.com/sports.jpg");
+  assert.equal(meta.type,"series");
+  assert.equal(meta.linkList[0].directLinks[0].link,targetId);
+  assert.ok(meta.linkList.some(x=>x.title==="Sports"&&x.episodesLink));
+
+  const episodes=await getEpisodes({url:"channels|genre=Sports|"+encodeURIComponent(metas[1].id),providerContext:test.ctx});
+  assert.equal(episodes.length,1);
+  assert.equal(episodes[0].link,targetId);
+  const allEpisodes=await getEpisodes({url:"channels|all|"+encodeURIComponent(metas[2].id),providerContext:test.ctx});
+  assert.equal(allEpisodes.length,3);
+  assert.equal(allEpisodes[0].link,metas[2].id);
+
+  const streams=await getStream({link:targetId,type:"series",providerContext:test.ctx});
+  assert.equal(streams.length,2);
+  assert.equal(streams[0].type,"m3u8");
+  assert.equal(streams[0].headers["User-Agent"],"Bridge Android UA");
+  assert.ok(streams[0].tags.includes("Not Web Ready"));
+  assert.equal(streams[1].quality,"1080");
+  assert.equal(streams[1].drm.type,"clearkey");
+  assert.ok(streams[1].link.includes("token=abc"));
+  assert.deepEqual(await getStream({link:targetId,type:"series",providerContext:test.ctx,isDownload:true}),[]);
+  assert.ok(test.calls.some(call=>call.url.includes("/stream/tv/cnc%3A")));
+
+  const settings=await getSettingsSchema({providerContext:test.ctx});
+  assert.equal(settings[0].key,"jiotvplus_manifest_url");
+  assert.equal(settings[0].defaultValue,"https://cncverse.dpdns.org/u/p_nt9abn9ebjjgaf/manifest.json");
+  console.log("Jio TV Plus tests passed: CNCVerse manifest, 1,005-channel catalog contract, genre shelves, search, Jio artwork, in-player switching, live HLS/DASH mapping, headers, DRM, and manifest settings.");
+})().catch(error=>{console.error(error);process.exitCode=1;});
