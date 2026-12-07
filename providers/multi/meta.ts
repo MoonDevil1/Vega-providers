@@ -41,6 +41,25 @@ function extractAssignedObject(html: string, variable: string): any {
   return null;
 }
 
+function resolveImageUrl(value: unknown, baseUrl: string): string {
+  const raw = String(value || "").trim().replace(/&amp;/gi, "&");
+  if (!raw || /^data:image\//i.test(raw)) return "";
+  try {
+    const url = new URL(raw, baseUrl);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function firstImageUrl(values: unknown[], baseUrl: string): string {
+  for (const value of values) {
+    const image = resolveImageUrl(value, baseUrl);
+    if (image) return image;
+  }
+  return "";
+}
+
 export const getMeta = async function ({
   link,
   providerContext,
@@ -56,6 +75,7 @@ export const getMeta = async function ({
     title: "",
     synopsis: "",
     image: "",
+    poster: "",
     imdbId: "",
     type: "movie",
     linkList: [],
@@ -95,14 +115,25 @@ export const getMeta = async function ({
       $("h1").first().text().trim() ||
       "Unknown Title";
 
-    // Poster image
-    result.image =
-      watchItem?.poster ||
-      $(".watch-bg img").first().attr("src") ||
-      $(".cinejoy-detail-poster img").first().attr("src") ||
-      $('meta[property="og:image"]').attr("content") ||
-      $('meta[name="twitter:image"]').attr("content") ||
-      "";
+    // Keep the portrait poster separate from the wide backdrop. Vega Desktop
+    // consumes the optional poster field, while older clients still use image.
+    const detailPoster = $(".cinejoy-detail-poster img, .watch-poster img, .poster-image img").first();
+    const ambientImage = $("#watchAmbientImage, .watch-bg img").first();
+    result.poster = firstImageUrl([
+      watchItem?.poster,
+      detailPoster.attr("data-poster"),
+      detailPoster.attr("data-src"),
+      detailPoster.attr("data-lazy-src"),
+      detailPoster.attr("data-original"),
+      detailPoster.attr("src"),
+      ambientImage.attr("data-poster"),
+      ambientImage.attr("data-src"),
+      ambientImage.attr("data-lazy-src"),
+      ambientImage.attr("src"),
+      $('meta[property="og:image"]').attr("content"),
+      $('meta[name="twitter:image"]').attr("content"),
+    ], baseUrl);
+    result.image = result.poster;
 
     // Synopsis
     result.synopsis =
