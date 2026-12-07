@@ -1,5 +1,5 @@
 import { Info, Link, ProviderContext } from "../types";
-import { BridgeMeta, getCatalogGenres, getMetaDetail } from "./api";
+import { BridgeMeta, getCatalogGenres, getChannelCategory, getMetaDetail } from "./api";
 
 export async function getMeta({
   link,
@@ -14,6 +14,7 @@ export async function getMeta({
   const name = String(meta.name || "Live channel").trim();
   const image = String(meta.poster || meta.background || "https://www.jio.com/favicon.ico");
   const genres = await getCatalogGenres(providerContext, signal).catch(() => []);
+  const category = getChannelCategory(meta);
   const linkList: Link[] = [
     {
       title: "Now Playing",
@@ -29,10 +30,10 @@ export async function getMeta({
     title: name,
     image,
     poster: image,
-    synopsis: String(meta.description || "Live TV channel"),
+    synopsis: category === "Other" ? "Live TV channel" : category,
     imdbId: "",
     type: "series",
-    tags: ["Live TV", ...genres.filter((genre) => genre.toLowerCase() === String(meta.description || "").toLowerCase())],
+    tags: ["Live TV", category],
     linkList,
   };
 }
