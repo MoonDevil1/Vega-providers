@@ -82,8 +82,11 @@ const alternateDesktopMarkupPage =
 
 const movieUrl = base + "/movie/test-movie";
 const moviePage =
-  '<html><body><h1 class="cinejoy-detail-title">Test Movie</h1>' +
-  '<div class="cinejoy-detail-overview">A movie fixture.</div></body></html>';
+  '<html><head><meta property="og:image" content="https://image.example.test/backdrop.jpg"></head><body>' +
+  '<h1 class="cinejoy-detail-title">Test Movie</h1>' +
+  '<div class="cinejoy-detail-overview">A movie fixture.</div>' +
+  '<script>const watchItem = {"poster":"/assets/posters/test-movie.jpg","type":"movie"};</script>' +
+  '</body></html>';
 
 const singleSeasonNoSelectPage =
   '<html><body>' +
@@ -176,6 +179,10 @@ const providerContext = {
 
   const movieMeta = await getMeta({ link: movieUrl, providerContext });
   assert.equal(movieMeta.type, "movie");
+  assert.equal(movieMeta.image, base + "/assets/posters/test-movie.jpg",
+    "metadata must resolve a relative portrait poster from watchItem");
+  assert.equal(movieMeta.poster, movieMeta.image,
+    "Vega Desktop must receive the portrait poster field as well as image");
   assert.equal(movieMeta.linkList.length, 1);
   assert.equal(movieMeta.linkList[0].episodesLink, undefined,
     "movie metadata must not be exposed as an episode list");
