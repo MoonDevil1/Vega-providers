@@ -1,10 +1,9 @@
 const fallbackLogoUrl = "https://raw.githubusercontent.com/MoonDevil1/Vega-providers/main/assets/livetgtv/channel.svg";
 
 /**
- * Keep raster logos on their original host. The website and mobile player use
- * the same public image URLs; proxying every logo through a third-party host
- * can make them fail in the Windows WebView. Only convert SVGs, which are not
- * decoded consistently by every Vega image surface.
+ * Match Vega's reference provider image pipeline: normalize every channel
+ * logo through wsrv.nl so transparent PNG/SVG/WebP artwork is delivered in a
+ * predictable raster format to both Android and Windows WebView surfaces.
  */
 export function desktopLogoUrl(
   value: string,
@@ -20,9 +19,7 @@ export function desktopLogoUrl(
   try {
     const url = new URL(raw, "https://livetgtv.lovable.app/");
     if (url.protocol !== "http:" && url.protocol !== "https:") return fallbackLogoUrl;
-
-    const isSvg = /\.svg(?:$|[?#])/i.test(url.pathname + url.search);
-    if (!isSvg) return url.href;
+    if (url.hostname.toLowerCase() === "wsrv.nl") return url.href;
 
     const size = layout === "poster"
       ? "w=300&h=450"
