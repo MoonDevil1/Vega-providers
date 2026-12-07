@@ -14,10 +14,8 @@ export function desktopLogoUrl(
     .replace(/&amp;/gi, "&")
     .replace(/\\_/g, "_");
 
-  if (!raw) return fallbackLogoUrl;
-
   try {
-    const url = new URL(raw, "https://livetgtv.lovable.app/");
+    const url = new URL(raw || fallbackLogoUrl, "https://livetgtv.lovable.app/");
     if (url.protocol !== "http:" && url.protocol !== "https:") return fallbackLogoUrl;
     if (url.hostname.toLowerCase() === "wsrv.nl") return url.href;
 
