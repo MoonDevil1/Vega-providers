@@ -92,6 +92,7 @@ export const getMeta = async function ({
       title: "",
       synopsis: "",
       image: "",
+      poster: "",
       imdbId: "",
       type: "movie",
       linkList: [],
