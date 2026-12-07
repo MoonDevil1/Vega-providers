@@ -62,7 +62,7 @@ function parseJson(value: unknown): any {
 /**
  * The website catalogue contains its preferred artwork URLs, including its
  * own /api/public/ls-image paths for live events. Match by display name and
- * retain the M3U logo whenever the public index has no exact match.
+ * use the bundled neutral fallback when the site has no matching logo.
  */
 export async function officialArtworkMap(
   providerContext: ProviderContext,
@@ -113,7 +113,7 @@ export async function officialArtworkMap(
         }
       }
     } catch {
-      // Artwork is an optional enhancement; the M3U logos remain the fallback.
+      // Artwork is optional; never substitute playlist artwork for a site logo.
     }
 
     artworkCache.set(providerContext, { time: Date.now(), images });
