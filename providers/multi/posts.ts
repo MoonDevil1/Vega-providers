@@ -23,11 +23,11 @@ const HEADERS = {
 
 // ─── Helpers ────────────────────────────────────────────────────────────
 function resolveUrl(href: string | undefined, baseUrl: string): string {
-  if (!href) return "";
-  if (href.startsWith("http")) return href;
-  if (href.startsWith("//")) return "https:" + href;
+  const raw = String(href || "").trim().replace(/&amp;/gi, "&");
+  if (!raw || /^(?:data|blob|javascript):/i.test(raw)) return "";
   try {
-    return new URL(href, baseUrl).href;
+    const url = new URL(raw, baseUrl);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
   } catch {
     return "";
   }
