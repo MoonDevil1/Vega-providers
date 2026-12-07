@@ -117,13 +117,13 @@ jobs:
             --notes "## Provider updates
 
           **MultiMovies $MULTI_VERSION**
-          - Fixes missing home-feed posters caused by lazy-loaded image placeholders.
-          - Supports data-original, responsive srcset/picture sources, and CSS background posters.
+          - Exposes the portrait watchItem poster in both image and poster metadata fields.
+          - Resolves relative poster URLs and falls back through lazy-loaded poster attributes and social metadata.
 
           **LiveTGTV $LIVETGTV_VERSION**
-          - Keeps the extended M3U as the full channel catalogue and resilient playback fallback.
-          - Matches channel names against the official /api/public/channels index to use the website's preferred artwork URLs.
-          - Resolves relative /api/public/ls-image logo paths and keeps raster artwork on its original HTTPS host without a third-party image proxy.
+          - Uses /api/public/channels as the authoritative channel-logo source, including unambiguous HD/SD name variants.
+          - Never uses M3U tvg-logo values as artwork; missing website logos use the provider's neutral fallback image.
+          - Keeps the M3U for channel discovery and stream-source data, not channel artwork.
           - Calls /api/public/channels/{tvg-id} immediately before playback to obtain fresh signed sources and current ClearKey metadata.
           - Normalizes both documented ClearKey response formats and avoids forwarding playlist Cookie/User-Agent headers to official signed sources.
           - Retains M3U alternate servers, categories, and their original headers/cookies whenever the official resolver does not return a playable source.

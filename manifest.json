@@ -2,7 +2,7 @@
   {
     "display_name": "MultiMovies",
     "value": "multi",
-    "version": "1.6.31",
+    "version": "1.6.32",
     "icon": "https://m1.multimovies.courses/assets/img/logo.png",
     "type": "global",
     "hasSettings": true,
@@ -11,7 +11,7 @@
   {
     "display_name": "LiveTGTV",
     "value": "livetgtv",
-    "version": "1.5.6",
+    "version": "1.5.7",
     "icon": "https://livetgtv.lovable.app/favicon.ico",
     "type": "global",
     "disabled": false

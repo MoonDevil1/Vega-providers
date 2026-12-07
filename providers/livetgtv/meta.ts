@@ -34,12 +34,12 @@ export async function getMeta({
     ...allChannels.filter((item) => item.id !== channel.id),
   ];
   const groups = channel.groups.length ? channel.groups : ["Live TV"];
-  const channelImage = officialLogoFor(channel.title, channel.image, artwork);
+  const channelImage = officialLogoFor(channel.title, artwork);
   const directLinks = orderedChannels.map((item) => ({
     title: item.title,
     link: channelLink(item.id),
     type: "series" as const,
-    image: desktopLogoUrl(officialLogoFor(item.title, item.image, artwork)),
+    image: desktopLogoUrl(officialLogoFor(item.title, artwork)),
     description: item.category || item.groups[0] || "Live TV",
   }));
 

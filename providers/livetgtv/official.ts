@@ -32,6 +32,13 @@ function absoluteLogo(value: unknown): string {
   }
 }
 
+function qualityAlias(value: string): string {
+  return value.replace(/\b(?:fhd|uhd|4k|hd|sd)\b/g, " ").trim().replace(/\s+/g, " ");
+}
+
+const fallbackSiteLogo =
+  "https://raw.githubusercontent.com/MoonDevil1/Vega-providers/main/assets/livetgtv/channel.svg";
+
 function logoScore(value: string): number {
   try {
     const host = new URL(value).hostname.toLowerCase();
@@ -55,7 +62,7 @@ function parseJson(value: unknown): any {
 /**
  * The website catalogue contains its preferred artwork URLs, including its
  * own /api/public/ls-image paths for live events. Match by display name and
- * retain the M3U logo whenever the public index has no exact match.
+ * use the bundled neutral fallback when the site has no matching logo.
  */
 export async function officialArtworkMap(
   providerContext: ProviderContext,
@@ -69,6 +76,7 @@ export async function officialArtworkMap(
 
   const request = (async () => {
     const images = new Map<string, string>();
+    const aliases = new Map<string, Set<string>>();
     try {
       const response = await providerContext.axios.get(publicChannelsUrl, {
         headers: {
@@ -90,9 +98,22 @@ export async function officialArtworkMap(
         if (!existing || logoScore(logo) > logoScore(existing)) {
           images.set(name, logo);
         }
+        const alias = qualityAlias(name);
+        if (alias) {
+          const candidates = aliases.get(alias) || new Set<string>();
+          candidates.add(logo);
+          aliases.set(alias, candidates);
+        }
+      }
+      // Only create a quality-less alias when it points to one unambiguous
+      // website logo. Exact channel-name matches always take precedence.
+      for (const [alias, candidates] of aliases) {
+        if (candidates.size === 1) {
+          images.set("alias:" + alias, Array.from(candidates)[0]);
+        }
       }
     } catch {
-      // Artwork is an optional enhancement; the M3U logos remain the fallback.
+      // Artwork is optional; never substitute playlist artwork for a site logo.
     }
 
     artworkCache.set(providerContext, { time: Date.now(), images });
@@ -109,8 +130,10 @@ export async function officialArtworkMap(
 
 export function officialLogoFor(
   title: string,
-  fallback: string,
   images: Map<string, string>,
 ): string {
-  return images.get(normalizePublicChannelName(title)) || fallback;
+  const normalized = normalizePublicChannelName(title);
+  return images.get(normalized) ||
+    images.get("alias:" + qualityAlias(normalized)) ||
+    fallbackSiteLogo;
 }
