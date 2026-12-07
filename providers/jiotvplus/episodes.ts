@@ -1,5 +1,5 @@
 import { EpisodeLink, ProviderContext } from "../types";
-import { BridgeMeta, getCatalogMetas } from "./api";
+import { BridgeMeta, getCatalogMetas, getChannelCategory } from "./api";
 
 function parseRequest(value: string): { genre?: string; currentId: string } {
   const parts = String(value || "").split("|");
@@ -35,14 +35,17 @@ export async function getEpisodes({
   signal?: AbortSignal;
 }): Promise<EpisodeLink[]> {
   const { genre, currentId } = parseRequest(url);
-  const metas = await getCatalogMetas(providerContext, genre, signal);
-  const ordered = metas.slice().sort((a: BridgeMeta, b: BridgeMeta) =>
+  const metas = await getCatalogMetas(providerContext, undefined, signal);
+  const categorized = genre
+    ? metas.filter((meta) => getChannelCategory(meta) === genre)
+    : metas;
+  const ordered = categorized.slice().sort((a: BridgeMeta, b: BridgeMeta) =>
     a.id === currentId ? -1 : b.id === currentId ? 1 : 0,
   );
   return ordered.map((meta) => ({
     title: String(meta.name || "Live channel"),
     link: meta.id,
     image: String(meta.poster || meta.background || "https://www.jio.com/favicon.ico"),
-    description: String(meta.description || "Live TV"),
+    description: getChannelCategory(meta),
   }));
 }
