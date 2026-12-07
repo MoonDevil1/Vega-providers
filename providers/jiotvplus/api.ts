@@ -1,32 +1,301 @@
 import { ProviderContext } from "../types";
-export interface JioChannel { id:number; name:string; order:number; categoryId:number; languageId:number; hd:boolean; logo:string; }
-export interface JioSession { phone:string; authToken:string; refreshToken:string; ssoToken:string; subscriberId:string; crmId:string; uniqueId:string; userId:string; deviceId:string; }
-export const CHANNELS_URL="https://jiotvapi.cdn.jio.com/apis/v3.1/getMobileChannelList/get/?langId=6&os=android&devicetype=phone&usertype=JIO&version=315";
-const JIO_API="https://jiotvapi.media.jio.com";
-const OTP_SEND=JIO_API+"/userservice/apis/v1/loginotp/send";
-const OTP_VERIFY=JIO_API+"/userservice/apis/v1/loginotp/verify";
-const LIVE_URL=JIO_API+"/apis/v1.3/geturl/get/";
-const REFRESH_URL="https://auth.media.jio.com/tokenservice/apis/v1/refreshtoken?langId=6";
-const SESSION_KEY="jiotvplus_session";
-const CHANNEL_CACHE_KEY="jiotvplus_channel_cache";
-const CHANNEL_TTL=5*60*1000;
-export const CATEGORY_NAMES:Record<number,string>={5:"Entertainment",6:"Movies",7:"Kids",8:"Sports",9:"Lifestyle",10:"Infotainment",12:"News",13:"Music",15:"Devotional",16:"Business",17:"Educational",18:"Shopping"};
-export const LANGUAGE_NAMES:Record<number,string>={1:"Hindi",2:"Marathi",3:"Punjabi",4:"Urdu",5:"Bengali",6:"English",7:"Malayalam",8:"Tamil",9:"Gujarati",10:"Odia",11:"Telugu",12:"Bhojpuri",13:"Kannada",14:"Assamese",15:"Nepali",16:"French"};
-let memoryCache:{at:number;channels:JioChannel[]}|undefined;
-function unpack(value:any):any{let data=value;if(typeof data==="string")data=JSON.parse(data);if(data&&data.data&&!data.result)data=data.data;return data;}
-function channelLogo(value:unknown):string{const logo=String(value||"").trim();if(!logo)return "https://www.jio.com/favicon.ico";if(/^https?:\/\//i.test(logo))return logo;return "https://jiotv.catchup.cdn.jio.com/dare_images/images/"+logo.split("/").map(encodeURIComponent).join("/");}
-function normalizeChannel(raw:any):JioChannel|null{const id=Number(raw?.channel_id);const name=String(raw?.channel_name||"").trim();if(!Number.isFinite(id)||id<=0||!name||Number(raw?.isHidden)===1||raw?.isHidden===true)return null;const order=Number(raw?.channel_order);return{id,name,order:Number.isFinite(order)?order:999999,categoryId:Number(raw?.channelCategoryId)||0,languageId:Number(raw?.channelLanguageId)||0,hd:Boolean(raw?.isHD),logo:channelLogo(raw?.logoUrl)};}
-export async function getChannels(ctx:ProviderContext,signal?:AbortSignal):Promise<JioChannel[]>{if(memoryCache&&Date.now()-memoryCache.at<CHANNEL_TTL)return memoryCache.channels;try{const saved=await ctx.kvStore?.get<{at:number;channels:JioChannel[]}>(CHANNEL_CACHE_KEY);if(saved?.channels?.length&&Date.now()-Number(saved.at||0)<CHANNEL_TTL){memoryCache={at:saved.at,channels:saved.channels};return saved.channels;}}catch{}const response=await ctx.axios.get(CHANNELS_URL,{headers:{...ctx.commonHeaders,Accept:"application/json",os:"android",devicetype:"phone",usertype:"JIO",version:"315",langId:"6"},signal,timeout:30000});const body=unpack(response?.data);const channels=(Array.isArray(body?.result)?body.result:[]).map(normalizeChannel).filter((c:JioChannel|null):c is JioChannel=>Boolean(c)).sort((a:JioChannel,b:JioChannel)=>a.order-b.order||a.name.localeCompare(b.name));if(!channels.length)throw new Error("JioTV+: the channel list is empty or the API response changed");memoryCache={at:Date.now(),channels};try{await ctx.kvStore?.set(CHANNEL_CACHE_KEY,memoryCache);}catch{}return channels;}
-export function channelLink(id:number|string):string{return "channel|"+String(id);}
-export function parseChannelId(link:string):number{const value=String(link||"").trim();const raw=value.indexOf("|")>=0?value.slice(value.lastIndexOf("|")+1):value;const match=raw.match(/\d+/);const id=match?Number(match[0]):NaN;if(!Number.isSafeInteger(id)||id<=0)throw new Error("JioTV+: invalid channel link");return id;}
-export async function getSession(ctx:ProviderContext):Promise<JioSession|undefined>{try{const value=await ctx.kvStore?.get<JioSession>(SESSION_KEY);return value?.authToken?value:undefined;}catch{return undefined;}}
-function base64Ascii(value:string):string{const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";let output="";for(let i=0;i<value.length;i+=3){const a=value.charCodeAt(i),hasB=i+1<value.length,hasC=i+2<value.length,b=hasB?value.charCodeAt(i+1):0,c=hasC?value.charCodeAt(i+2):0;output+=alphabet[a>>2];output+=alphabet[((a&3)<<4)|(b>>4)];output+=hasB?alphabet[((b&15)<<2)|(c>>6)]:"=";output+=hasC?alphabet[c&63]:"=";}return output;}
-export function normalizePhone(value:string):string{let digits=String(value||"").replace(/\D/g,"");if(digits.length===11&&digits[0]==="0")digits=digits.slice(1);if(digits.length===10)return "+91"+digits;if(digits.length===12&&digits.slice(0,2)==="91")return "+"+digits;return "";}
-function otpHeaders(ctx:ProviderContext):Record<string,string>{return{...ctx.commonHeaders,Accept:"application/json","Content-Type":"application/json",appname:"RJIL_JioTV",os:"android",devicetype:"phone","User-Agent":"okhttp/4.2.2"};}
-function makeDeviceId():string{let value="";for(let i=0;i<8;i++)value+=Math.floor(Math.random()*256).toString(16).padStart(2,"0");return value;}
-export async function sendJioOtp(ctx:ProviderContext,value:string):Promise<void>{const phone=normalizePhone(value);if(!phone)throw new Error("JioTV+: enter a valid 10-digit Indian mobile number");const response=await ctx.axios.post(OTP_SEND,{number:base64Ascii(phone)},{headers:otpHeaders(ctx),timeout:30000});const status=Number(response?.status||200);if(status<200||status>=300)throw new Error("JioTV+: OTP request failed (HTTP "+status+")");await ctx.kvStore?.set("jiotvplus_phone",phone);await ctx.kvStore?.delete("jiotvplus_otp");}
-export async function verifyJioOtp(ctx:ProviderContext,phoneValue:string,otpValue:string):Promise<void>{const phone=normalizePhone(phoneValue),otp=String(otpValue||"").trim();if(!phone)throw new Error("JioTV+: enter a valid mobile number first");if(!/^\d{4,8}$/.test(otp))throw new Error("JioTV+: enter the OTP you received");let deviceId=await ctx.kvStore?.get<string>("jiotvplus_deviceId");if(!deviceId){deviceId=makeDeviceId();await ctx.kvStore?.set("jiotvplus_deviceId",deviceId);}const response=await ctx.axios.post(OTP_VERIFY,{number:base64Ascii(phone),otp,deviceInfo:{consumptionDeviceName:"CloudStream",info:{type:"android",platform:{name:"Android"},androidId:deviceId}}},{headers:otpHeaders(ctx),timeout:30000});const body=unpack(response?.data),user=body?.sessionAttributes?.user||{};const session:JioSession={phone,authToken:String(body?.authToken||body?.accessToken||""),refreshToken:String(body?.refreshToken||""),ssoToken:String(body?.ssoToken||""),subscriberId:String(user?.subscriberId||body?.subscriberId||body?.crmId||""),crmId:String(user?.subscriberId||body?.crmId||body?.subscriberId||""),uniqueId:String(user?.unique||body?.uniqueId||""),userId:String(user?.uid||body?.userId||user?.subscriberId||""),deviceId};if(!session.authToken||!session.ssoToken||!session.subscriberId||!session.uniqueId)throw new Error(String(body?.message||"JioTV+: Jio did not return a complete login session"));await ctx.kvStore?.set(SESSION_KEY,session);await ctx.kvStore?.delete("jiotvplus_otp");}
-export async function logoutJio(ctx:ProviderContext):Promise<void>{await ctx.kvStore?.delete(SESSION_KEY);}
-export async function sessionHeaders(ctx:ProviderContext,channelId:number):Promise<Record<string,string>>{const session=await getSession(ctx);if(!session)throw new Error("JioTV+: sign in first in Provider Manager → JioTV Plus settings");return{...ctx.commonHeaders,Accept:"application/json","User-Agent":"okhttp/4.2.2","Content-Type":"application/json; charset=utf-8",accessToken:session.authToken,ssoToken:session.ssoToken,os:"android",devicetype:"phone",usertype:"tvYR7NSNn7rymo3F",usergroup:"tvYR7NSNn7rymo3F",version:"315",versionCode:"315",langId:"6",crmId:session.crmId,subscriberId:session.subscriberId,uniqueId:session.uniqueId,userId:session.userId||session.subscriberId,deviceId:session.deviceId,channelId:String(channelId)};}
-async function refreshAccessToken(ctx:ProviderContext,old:JioSession):Promise<void>{if(!old.refreshToken)throw new Error("JioTV+: session expired; sign in again");const response=await ctx.axios.post(REFRESH_URL,{appName:"RJIL_JioTV",deviceId:old.deviceId,refreshToken:old.refreshToken},{headers:{...ctx.commonHeaders,"Content-Type":"application/json; charset=utf-8",devicetype:"phone",versionCode:"422",os:"android",host:"auth.media.jio.com","User-Agent":"okhttp/4.2.2",accessToken:old.authToken},timeout:25000});const body=unpack(response?.data),auth=String(body?.accessToken||body?.authToken||"");if(!auth)throw new Error("JioTV+: could not refresh the session; sign in again");await ctx.kvStore?.set(SESSION_KEY,{...old,authToken:auth,refreshToken:String(body?.refreshToken||old.refreshToken)});}
-export async function getLivePlayback(ctx:ProviderContext,channelId:number,signal?:AbortSignal):Promise<any>{const url=LIVE_URL+"?channel_id="+encodeURIComponent(String(channelId))+"&stream_type=Smooth";try{const headers=await sessionHeaders(ctx,channelId),response=await ctx.axios.get(url,{headers,signal,timeout:30000});return unpack(response?.data);}catch(error:any){if(Number(error?.response?.status)!==419)throw error;const old=await getSession(ctx);if(!old)throw new Error("JioTV+: session expired; sign in again");await refreshAccessToken(ctx,old);const retryHeaders=await sessionHeaders(ctx,channelId),retry=await ctx.axios.get(url,{headers:retryHeaders,signal,timeout:30000});return unpack(retry?.data);}}
+
+export interface BridgeCatalog {
+  id: string;
+  type: string;
+  name?: string;
+  extra?: { name: string; options?: string[] }[];
+}
+export interface BridgeManifest {
+  id?: string;
+  name?: string;
+  version?: string;
+  resources?: string[];
+  catalogs?: BridgeCatalog[];
+}
+export interface BridgeMeta {
+  id: string;
+  type?: string;
+  name?: string;
+  poster?: string;
+  background?: string;
+  posterShape?: string;
+  description?: string;
+  behaviorHints?: any;
+}
+export interface BridgeStream {
+  name?: string;
+  title?: string;
+  url?: string;
+  externalUrl?: string;
+  type?: string;
+  quality?: string;
+  headers?: Record<string, string>;
+  subtitles?: any[];
+  drm?: any;
+  behaviorHints?: any;
+}
+
+export const DEFAULT_MANIFEST_URL =
+  "https://cncverse.dpdns.org/u/p_nt9abn9ebjjgaf/manifest.json";
+export const MANIFEST_SETTING_KEY = "jiotvplus_manifest_url";
+
+const CACHE_TTL = 60 * 1000;
+const FALLBACK_GENRES = [
+  "News", "Sports", "Entertainment", "Movies", "Music", "Educational",
+  "Devotional", "Comedy", "Infotainment", "Business", "Kids", "Lifestyle",
+  "Shopping", "Business News",
+];
+
+let manifestCache:
+  | { url: string; at: number; value: BridgeManifest; baseUrl: string }
+  | undefined;
+const catalogCache = new Map<string, { at: number; metas: BridgeMeta[] }>();
+
+function parseJson(value: any): any {
+  if (typeof value === "string") {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return undefined;
+    }
+  }
+  return value;
+}
+
+function unwrap(value: any): any {
+  let data = parseJson(value);
+  if (data && data.data && !data.catalogs && !data.meta && !data.streams) {
+    data = parseJson(data.data);
+  }
+  return data;
+}
+
+function normalizeManifestUrl(value: unknown): string {
+  const raw = String(value || DEFAULT_MANIFEST_URL).trim();
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("Jio TV Plus: enter a valid CNCVerse manifest URL");
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.hostname !== "cncverse.dpdns.org" ||
+    !/^\/u\/[A-Za-z0-9_-]+\/manifest\.json$/.test(url.pathname)
+  ) {
+    throw new Error(
+      "Jio TV Plus: use the full HTTPS CNCVerse profile /manifest.json URL",
+    );
+  }
+  url.search = "";
+  url.hash = "";
+  return url.href;
+}
+
+async function getManifestUrl(ctx: ProviderContext): Promise<string> {
+  let configured: string | undefined;
+  try {
+    configured = await ctx.kvStore?.get<string>(MANIFEST_SETTING_KEY);
+  } catch {
+    configured = undefined;
+  }
+  return normalizeManifestUrl(configured || DEFAULT_MANIFEST_URL);
+}
+
+function baseFromManifestUrl(url: string): string {
+  return url.slice(0, url.lastIndexOf("/"));
+}
+
+export async function getBridgeManifest(
+  ctx: ProviderContext,
+  signal?: AbortSignal,
+): Promise<{ manifest: BridgeManifest; baseUrl: string; catalog: BridgeCatalog }> {
+  const manifestUrl = await getManifestUrl(ctx);
+  const now = Date.now();
+  if (
+    manifestCache &&
+    manifestCache.url === manifestUrl &&
+    now - manifestCache.at < CACHE_TTL
+  ) {
+    const value = manifestCache.value;
+    const catalog = findJioCatalog(value);
+    return { manifest: value, baseUrl: manifestCache.baseUrl, catalog };
+  }
+
+  const response = await ctx.axios.get(manifestUrl, {
+    headers: {
+      ...ctx.commonHeaders,
+      Accept: "application/json",
+      "Cache-Control": "no-cache",
+    },
+    responseType: "json",
+    timeout: 25000,
+    ...(signal ? { signal } : {}),
+  });
+  const manifest = unwrap(response?.data) as BridgeManifest;
+  if (!manifest || !Array.isArray(manifest.catalogs)) {
+    throw new Error("Jio TV Plus: CNCVerse returned an invalid manifest");
+  }
+  const catalog = findJioCatalog(manifest);
+  const baseUrl = baseFromManifestUrl(manifestUrl);
+  manifestCache = { url: manifestUrl, at: now, value: manifest, baseUrl };
+  return { manifest, baseUrl, catalog };
+}
+
+function findJioCatalog(manifest: BridgeManifest): BridgeCatalog {
+  const catalogs = Array.isArray(manifest.catalogs) ? manifest.catalogs : [];
+  const match = catalogs.find((item) => {
+    const value = (String(item.id || "") + " " + String(item.name || "")).toLowerCase();
+    return item.type === "tv" && (value.includes("jiotv") || value.includes("jio tv"));
+  });
+  const selected = match || catalogs.find((item) => item.type === "tv");
+  if (!selected?.id || !selected.type) {
+    throw new Error("Jio TV Plus: no TV catalogue was found in the CNCVerse manifest");
+  }
+  return selected;
+}
+
+export async function getCatalogGenres(
+  ctx: ProviderContext,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const { catalog } = await getBridgeManifest(ctx, signal);
+  const extra = Array.isArray(catalog.extra) ? catalog.extra : [];
+  const genre = extra.find((item) => String(item.name || "").toLowerCase() === "genre");
+  const values = Array.isArray(genre?.options)
+    ? genre.options.map((item) => String(item || "").trim()).filter(Boolean)
+    : [];
+  return values.length ? Array.from(new Set(values)) : FALLBACK_GENRES.slice();
+}
+
+export async function getCatalogMetas(
+  ctx: ProviderContext,
+  genre?: string,
+  signal?: AbortSignal,
+): Promise<BridgeMeta[]> {
+  const { baseUrl, catalog } = await getBridgeManifest(ctx, signal);
+  const selectedGenre = String(genre || "").trim();
+  const suffix = selectedGenre ? "/genre=" + encodeURIComponent(selectedGenre) : "";
+  const url =
+    baseUrl +
+    "/catalog/" +
+    encodeURIComponent(catalog.type) +
+    "/" +
+    encodeURIComponent(catalog.id) +
+    suffix +
+    ".json";
+  const cacheKey = url;
+  const now = Date.now();
+  const cached = catalogCache.get(cacheKey);
+  if (cached && now - cached.at < CACHE_TTL) return cached.metas;
+
+  const response = await ctx.axios.get(url, {
+    headers: {
+      ...ctx.commonHeaders,
+      Accept: "application/json",
+      "Cache-Control": "no-cache",
+    },
+    responseType: "json",
+    timeout: 30000,
+    ...(signal ? { signal } : {}),
+  });
+  const body = unwrap(response?.data);
+  const metas = Array.isArray(body?.metas) ? body.metas : [];
+  if (!metas.length) {
+    if (selectedGenre) return [];
+    throw new Error("Jio TV Plus: CNCVerse returned an empty channel catalogue");
+  }
+  const normalized = metas.filter(
+    (item: any) =>
+      item &&
+      typeof item.id === "string" &&
+      item.id.startsWith("cnc:") &&
+      String(item.name || "").trim(),
+  ) as BridgeMeta[];
+  catalogCache.set(cacheKey, { at: now, metas: normalized });
+  if (catalogCache.size > 20) {
+    const oldest = Array.from(catalogCache.keys()).slice(0, 5);
+    oldest.forEach((key) => catalogCache.delete(key));
+  }
+  return normalized;
+}
+
+export function isCncId(value: string): boolean {
+  return typeof value === "string" && value.startsWith("cnc:");
+}
+
+export function decodeCncId(value: string): any[] {
+  if (!isCncId(value)) return [];
+  const encoded = value.slice(4).replace(/-/g, "+").replace(/_/g, "/");
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const bytes: number[] = [];
+  let buffer = 0;
+  let bits = 0;
+  for (const character of encoded) {
+    if (character === "=") break;
+    const digit = alphabet.indexOf(character);
+    if (digit < 0) continue;
+    buffer = (buffer << 6) | digit;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((buffer >> bits) & 255);
+    }
+  }
+  let escaped = "";
+  for (const byte of bytes) escaped += "%" + byte.toString(16).padStart(2, "0");
+  let decoded = "";
+  try {
+    decoded = decodeURIComponent(escaped);
+  } catch {
+    decoded = bytes.map((byte) => String.fromCharCode(byte)).join("");
+  }
+  const payload = parseJson(decoded);
+  if (Array.isArray(payload)) return payload;
+  return payload && typeof payload === "object" ? [payload] : [];
+}
+
+export async function getMetaDetail(
+  ctx: ProviderContext,
+  id: string,
+  signal?: AbortSignal,
+): Promise<BridgeMeta> {
+  if (!isCncId(id)) throw new Error("Jio TV Plus: invalid channel identifier");
+  const { baseUrl } = await getBridgeManifest(ctx, signal);
+  const url = baseUrl + "/meta/tv/" + encodeURIComponent(id) + ".json";
+  const response = await ctx.axios.get(url, {
+    headers: { ...ctx.commonHeaders, Accept: "application/json" },
+    responseType: "json",
+    timeout: 25000,
+    ...(signal ? { signal } : {}),
+  });
+  const body = unwrap(response?.data);
+  const meta = body?.meta;
+  if (!meta || !String(meta.name || "").trim()) {
+    throw new Error("Jio TV Plus: CNCVerse did not return channel metadata");
+  }
+  return meta as BridgeMeta;
+}
+
+export async function getStreamList(
+  ctx: ProviderContext,
+  id: string,
+  signal?: AbortSignal,
+): Promise<BridgeStream[]> {
+  if (!isCncId(id)) throw new Error("Jio TV Plus: invalid channel identifier");
+  const { baseUrl } = await getBridgeManifest(ctx, signal);
+  const url = baseUrl + "/stream/tv/" + encodeURIComponent(id) + ".json";
+  const response = await ctx.axios.get(url, {
+    headers: {
+      ...ctx.commonHeaders,
+      Accept: "application/json",
+      "Cache-Control": "no-cache",
+    },
+    responseType: "json",
+    timeout: 30000,
+    ...(signal ? { signal } : {}),
+  });
+  const body = unwrap(response?.data);
+  return Array.isArray(body?.streams) ? (body.streams as BridgeStream[]) : [];
+}

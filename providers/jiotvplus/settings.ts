@@ -1,4 +1,19 @@
 import { ProviderContext, SettingsField } from "../types";
-import { logoutJio, sendJioOtp, verifyJioOtp, getSession } from "./api";
-export async function getSettingsSchema({providerContext}:{providerContext:ProviderContext}):Promise<SettingsField[]>{const session=await getSession(providerContext),fields:any[]=[{key:"jiotvplus_phone",type:"text",label:"Jio mobile number",description:"Enter the mobile number linked to your JioTV account. Jio will send an OTP.",placeholder:"10-digit mobile number",defaultValue:""},{key:"jiotvplus_sendOtp",type:"button",label:"Send OTP",buttonLabel:"Send OTP",description:"Request a sign-in code from Jio."},{key:"jiotvplus_otp",type:"text",label:"One-time password",description:"Enter the OTP received from Jio, then tap Verify OTP.",placeholder:"OTP",defaultValue:""},{key:"jiotvplus_verifyOtp",type:"button",label:"Verify OTP",buttonLabel:"Verify and sign in",description:"Verify the code and save the JioTV session in this provider's private storage."},{key:"jiotvplus_logout",type:"button",label:"Sign out",buttonLabel:"Sign out",description:"Remove the saved JioTV session from this provider."},{key:"jiotvplus_status",type:"text",label:"Account status",defaultValue:session?"Signed in":"Not signed in",description:"Playback requires a valid JioTV account session. Jio controls channel entitlements."}];return fields as SettingsField[];}
-export async function onSettingsAction({key,providerContext}:{key:string;providerContext:ProviderContext}):Promise<void>{const phone=String((await providerContext.kvStore?.get<string>("jiotvplus_phone"))||"");if(key==="jiotvplus_sendOtp"){await sendJioOtp(providerContext,phone);return;}if(key==="jiotvplus_verifyOtp"){const otp=String((await providerContext.kvStore?.get<string>("jiotvplus_otp"))||"");await verifyJioOtp(providerContext,phone,otp);return;}if(key==="jiotvplus_logout")await logoutJio(providerContext);}
+import { DEFAULT_MANIFEST_URL, MANIFEST_SETTING_KEY } from "./api";
+
+export async function getSettingsSchema({
+  providerContext: _providerContext,
+}: {
+  providerContext: ProviderContext;
+}): Promise<SettingsField[]> {
+  return [
+    {
+      key: MANIFEST_SETTING_KEY,
+      type: "text",
+      label: "CNCVerse manifest URL",
+      description: "Profile manifest used to load Jio TV Plus channels, channel logos, categories, and streams.",
+      placeholder: "https://cncverse.dpdns.org/u/PROFILE_ID/manifest.json",
+      defaultValue: DEFAULT_MANIFEST_URL,
+    },
+  ];
+}

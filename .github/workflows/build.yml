@@ -5,6 +5,7 @@ on:
     paths:
       - "providers/**"
       - "manifest.json"
+      - "README.md"
       - "build-bundled.js"
       - "package.json"
       - "package-lock.json"
@@ -20,6 +21,7 @@ on:
     paths:
       - "providers/**"
       - "manifest.json"
+      - "README.md"
       - "build-bundled.js"
       - "package.json"
       - "package-lock.json"
@@ -78,11 +80,11 @@ jobs:
         run: node tests/test-multi-catalog.js
       - name: Run LiveTGTV M3U playlist regression tests
         run: node tests/test-livetgtv.js
-      - name: Run JioTV Plus category and player-switching tests
+      - name: Run Jio TV Plus CNCVerse integration tests
         run: node tests/test-jiotv-plus.js
       - name: Validate generated JavaScript syntax
         run: |
-          for file in dist/multi/catalog.js dist/multi/posts.js dist/multi/meta.js dist/multi/episodes.js dist/multi/stream.js dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/stream.js; do
+          for file in dist/multi/catalog.js dist/multi/posts.js dist/multi/meta.js dist/multi/episodes.js dist/multi/stream.js dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/stream.js dist/jiotvplus/catalog.js dist/jiotvplus/posts.js dist/jiotvplus/meta.js dist/jiotvplus/episodes.js dist/jiotvplus/stream.js dist/jiotvplus/settings.js; do
             node --check "$file"
           done
       - name: Publish generated provider bundles
@@ -113,7 +115,7 @@ jobs:
           fi
           gh release create "$TAG" \
             --target "$(git rev-parse HEAD)" \
-            --title "MultiMovies $MULTI_VERSION + LiveTGTV $LIVETGTV_VERSION + JioTV Plus $JIOTV_VERSION" \
+            --title "MultiMovies $MULTI_VERSION + LiveTGTV $LIVETGTV_VERSION + Jio TV Plus $JIOTV_VERSION" \
             --notes "## Provider updates
 
           **MultiMovies $MULTI_VERSION**
@@ -121,17 +123,14 @@ jobs:
           - Resolves relative poster URLs and falls back through lazy-loaded poster attributes and social metadata.
 
           **LiveTGTV $LIVETGTV_VERSION**
-          - Uses /api/public/channels as the authoritative channel-logo source, including unambiguous HD/SD name variants.
-          - Never uses M3U tvg-logo values as artwork; missing website logos use the provider's neutral fallback image.
-          - Keeps the M3U for channel discovery and stream-source data, not channel artwork.
-          - Calls /api/public/channels/{tvg-id} immediately before playback to obtain fresh signed sources and current ClearKey metadata.
-          - Normalizes both documented ClearKey response formats and avoids forwarding playlist Cookie/User-Agent headers to official signed sources.
-          - Retains M3U alternate servers, categories, and their original headers/cookies whenever the official resolver does not return a playable source.
-          - Keeps the All Channels in-player episode sidebar for one-swipe channel switching.
+          - Uses /api/public/channels as the authoritative channel-logo source.
+          - Resolves fresh signed streams and current ClearKey metadata at playback time.
+          - Keeps the All Channels in-player episode sidebar for channel switching.
 
-          **JioTV Plus $JIOTV_VERSION**
-          - Adds JioTV live channels grouped by category and language.
-          - Adds OTP sign-in and fresh HLS/DASH playback resolution.
-          - Adds in-player channel switching through category groups in Vega episode selection.
+          **Jio TV Plus $JIOTV_VERSION**
+          - Loads the Jio TV Plus catalogue and poster artwork from the configured CNCVerse profile.
+          - Adds dynamic genre shelves, channel search, and in-player channel switching.
+          - Resolves fresh stream alternatives and maps bridge headers, quality, subtitles, and returned DRM metadata.
+          - Adds a configurable CNCVerse manifest URL in provider settings.
 
           All provider bundles are generated and regression-tested by this workflow."

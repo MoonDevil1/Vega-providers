@@ -1,6 +1,32 @@
 import { Catalog, ProviderContext } from "../types";
-import { CATEGORY_NAMES, getChannels, LANGUAGE_NAMES } from "./api";
-type Params={providerContext?:ProviderContext;signal?:AbortSignal;};
-function fallback():Catalog[]{return[{title:"All Channels",filter:"all"},...Object.keys(CATEGORY_NAMES).map(k=>({title:CATEGORY_NAMES[Number(k)],filter:"category:"+k}))];}
-export async function catalog(params?:Params):Promise<Catalog[]>{if(!params?.providerContext)return fallback();try{const channels=await getChannels(params.providerContext,params.signal),available=new Set(channels.map(c=>c.categoryId)),ids=Object.keys(CATEGORY_NAMES).map(Number).filter(id=>available.has(id)).sort((a,b)=>CATEGORY_NAMES[a].localeCompare(CATEGORY_NAMES[b]));return[{title:"All Channels",filter:"all"},...ids.map(id=>({title:CATEGORY_NAMES[id],filter:"category:"+id}))];}catch{return fallback();}}
-export async function genres(params?:Params):Promise<Catalog[]>{if(!params?.providerContext)return Object.keys(LANGUAGE_NAMES).map(k=>({title:LANGUAGE_NAMES[Number(k)],filter:"language:"+k}));try{const channels=await getChannels(params.providerContext,params.signal),available=new Set(channels.map(c=>c.languageId));return Object.keys(LANGUAGE_NAMES).map(Number).filter(id=>available.has(id)).sort((a,b)=>LANGUAGE_NAMES[a].localeCompare(LANGUAGE_NAMES[b])).map(id=>({title:LANGUAGE_NAMES[id],filter:"language:"+id}));}catch{return[];}}
+import { getCatalogGenres } from "./api";
+
+type Params = { providerContext?: ProviderContext; signal?: AbortSignal };
+
+function fallbackGenres(): string[] {
+  return [
+    "News", "Sports", "Entertainment", "Movies", "Music", "Educational",
+    "Devotional", "Comedy", "Infotainment", "Business", "Kids", "Lifestyle",
+    "Shopping", "Business News",
+  ];
+}
+
+export async function catalog(params?: Params): Promise<Catalog[]> {
+  const genres = params?.providerContext
+    ? await getCatalogGenres(params.providerContext, params.signal).catch(() => fallbackGenres())
+    : fallbackGenres();
+  return [
+    { title: "All Channels", filter: "all" },
+    ...genres.map((genre) => ({ title: genre, filter: "genre:" + encodeURIComponent(genre) })),
+  ];
+}
+
+export async function genres(params?: Params): Promise<Catalog[]> {
+  const values = params?.providerContext
+    ? await getCatalogGenres(params.providerContext, params.signal).catch(() => fallbackGenres())
+    : fallbackGenres();
+  return values.map((genre) => ({
+    title: genre,
+    filter: "genre:" + encodeURIComponent(genre),
+  }));
+}

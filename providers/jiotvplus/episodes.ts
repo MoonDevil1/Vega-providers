@@ -1,3 +1,48 @@
 import { EpisodeLink, ProviderContext } from "../types";
-import { getChannels, JioChannel, CATEGORY_NAMES, LANGUAGE_NAMES, channelLink } from "./api";
-export async function getEpisodes({url,providerContext,signal}:{url:string;providerContext:ProviderContext;signal?:AbortSignal;}):Promise<EpisodeLink[]>{const parts=String(url||"").split("|");if(parts.length<3||parts[0]!=="channels")throw new Error("JioTV+: invalid channel category");const category=parts[1],currentId=Number(parts[2])||0,channels=await getChannels(providerContext,signal);let selected:JioChannel[]=category==="all"?channels:channels.filter(c=>c.categoryId===Number(category));if(category!=="all"&&!CATEGORY_NAMES[Number(category)])throw new Error("JioTV+: unknown channel category");selected=selected.slice().sort((a,b)=>a.id===currentId?-1:b.id===currentId?1:a.order-b.order||a.name.localeCompare(b.name));return selected.map(channel=>({title:channel.name+(channel.hd?" • HD":" • SD")+" • "+(LANGUAGE_NAMES[channel.languageId]||"Other"),link:channelLink(channel.id),image:channel.logo,description:(CATEGORY_NAMES[channel.categoryId]||"Live TV")+" · "+(LANGUAGE_NAMES[channel.languageId]||"Other")}));}
+import { BridgeMeta, getCatalogMetas } from "./api";
+
+function parseRequest(value: string): { genre?: string; currentId: string } {
+  const parts = String(value || "").split("|");
+  if (parts[0] !== "channels" || parts.length < 3) {
+    throw new Error("Jio TV Plus: invalid channel-list selection");
+  }
+  let genre: string | undefined;
+  if (parts[1] !== "all") {
+    const match = parts[1].match(/^genre=(.*)$/);
+    if (!match) throw new Error("Jio TV Plus: invalid channel category");
+    try {
+      genre = decodeURIComponent(match[1]);
+    } catch {
+      genre = match[1];
+    }
+  }
+  let currentId = parts.slice(2).join("|");
+  try {
+    currentId = decodeURIComponent(currentId);
+  } catch {
+    // Keep the original opaque ID if it is not URI encoded.
+  }
+  return { genre, currentId };
+}
+
+export async function getEpisodes({
+  url,
+  providerContext,
+  signal,
+}: {
+  url: string;
+  providerContext: ProviderContext;
+  signal?: AbortSignal;
+}): Promise<EpisodeLink[]> {
+  const { genre, currentId } = parseRequest(url);
+  const metas = await getCatalogMetas(providerContext, genre, signal);
+  const ordered = metas.slice().sort((a: BridgeMeta, b: BridgeMeta) =>
+    a.id === currentId ? -1 : b.id === currentId ? 1 : 0,
+  );
+  return ordered.map((meta) => ({
+    title: String(meta.name || "Live channel"),
+    link: meta.id,
+    image: String(meta.poster || meta.background || "https://www.jio.com/favicon.ico"),
+    description: String(meta.description || "Live TV"),
+  }));
+}
