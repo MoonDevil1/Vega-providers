@@ -181,10 +181,12 @@ function makeContext() {
   });
   assert.equal(posts.length, 3);
   assert.equal(posts[0].title, "Sony Max HD");
-  assert.equal(posts[0].image, "https://images.example.test/logos/Sony_MAX_HD.png",
-    "match a playlist HD name to the unambiguous quality-less website catalogue name");
-  assert.equal(posts[1].image, "https://livetgtv.lovable.app/api/public/ls-image/zee-cinema-hd",
-    "resolve website-relative channel artwork to HTTPS");
+  assert.equal(posts[0].image,
+    "https://wsrv.nl/?url=https%3A%2F%2Fimages.example.test%2Flogos%2FSony_MAX_HD.png&w=400&h=300&fit=contain&bg=grey&cbg=grey&output=png",
+    "match a playlist HD name to the unambiguous quality-less website catalogue name and normalize its artwork");
+  assert.equal(posts[1].image,
+    "https://wsrv.nl/?url=https%3A%2F%2Flivetgtv.lovable.app%2Fapi%2Fpublic%2Fls-image%2Fzee-cinema-hd&w=400&h=300&fit=contain&bg=grey&cbg=grey&output=png",
+    "resolve website-relative channel artwork and normalize it for Vega clients");
   assert.equal(posts[2].image,
     "https://wsrv.nl/?url=https%3A%2F%2Fraw.githubusercontent.com%2FMoonDevil1%2FVega-providers%2Fmain%2Fassets%2Flivetgtv%2Fchannel.svg&w=400&h=300&fit=contain&bg=grey&cbg=grey&output=png",
     "channels without website artwork must use the neutral fallback, never the M3U logo");
