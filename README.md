@@ -1,6 +1,6 @@
 # Vega Providers
 
-Community providers for Vega: MultiMovies, LiveTGTV and JioTV Plus. This repository does not modify Vega App, Vega Desktop, or their players.
+Community providers for Vega: MultiMovies, LiveTGTV and Jio TV Plus. This repository does not modify Vega App, Vega Desktop, or their players.
 
 ## Providers
 
@@ -17,26 +17,28 @@ Community providers for Vega: MultiMovies, LiveTGTV and JioTV Plus. This reposit
 - Resolves current signed stream URLs and ClearKey data from LiveTGTV's per-channel API immediately before playback.
 - Falls back to freshly loaded M3U servers and their headers/cookies when the official resolver has no source for a channel.
 
-### JioTV Plus
-- Fetches Jio's live channel list dynamically, including channel IDs, logos, categories, languages, and HD/SD metadata.
-- Builds category shelves and language filters from the current channel catalogue.
-- Provides in-player channel switching: the opened channel is the first playable item, and Vega's episode selector contains All Channels plus category groups. Selecting a different channel does not require returning to the catalogue.
-- Uses OTP sign-in from Provider Manager > JioTV Plus settings. The session is stored in the provider's isolated key-value storage; playback remains subject to the signed-in account's Jio entitlements.
-- Resolves fresh Auto/High/Medium/Low HLS links and returns Widevine metadata when Jio supplies a DASH manifest and license URL.
-- Does not use a static M3U playlist or hardcode the channel list.
+### Jio TV Plus
+- Uses the CNCVerse Bridge Jio TV Plus Stremio-compatible TV catalogue rather than a local M3U or a hardcoded channel list.
+- Fetches channel names, Jio artwork/posters, and the current category groups from the profile manifest and catalogue at runtime.
+- Includes All Channels and genre shelves, local channel search, and player-side channel switching through Vega's episode selector.
+- Resolves the selected opaque `cnc:` channel ID against the live stream endpoint immediately before playback, so the bridge can return fresh stream URLs.
+- Preserves playable HLS/DASH alternatives, bridge-provided request headers, quality labels, subtitles and valid ClearKey/Widevine/PlayReady/FairPlay metadata when supplied.
+- Skips external/donation links and reports an unavailable channel when CNCVerse returns no playable media stream.
+- Lets you change the CNCVerse profile manifest URL in Provider Manager > Jio TV Plus settings. The default is the profile used during integration.
 
 ## Install in Vega
 1. Open Vega's provider or extension settings.
 2. Add this repository as a provider source: https://github.com/MoonDevil1/Vega-providers
 3. Refresh the provider list after the GitHub build workflow has completed.
-4. Select MultiMovies, LiveTGTV, or JioTV Plus.
+4. Select MultiMovies, LiveTGTV, or Jio TV Plus.
 
 ## Development
 Provider source code is in providers/; generated Vega bundles are in dist/. Do not edit generated bundles manually. The GitHub Actions build regenerates them from TypeScript source.
 
-Run npm ci, npm run build, and npm test to build and validate the provider bundles. The deterministic JioTV Plus suite covers catalogue categories, language filters, search, player-side channel switching, OTP flow, and playback link mapping.
+Run `npm ci`, `npm run build`, and `npm test` to build and validate the provider bundles. The deterministic Jio TV Plus suite covers CNCVerse manifest loading, category shelves, search, artwork, player-side channel switching, playback URL/header/DRM mapping, and profile settings.
 
 ## Compatibility and limitations
 - Vega's provider SDK and platform networking implementation define the runtime contract; provider code must not assume browser or Node-only globals are available.
-- Jio may change its API, authentication flow, channel catalogue, logos, or stream response. Premium channels still require the corresponding Jio account entitlement.
-- The provider passes supported media, request headers, and DRM metadata to Vega's existing player; it does not replace the player.
+- CNCVerse controls the selected profile's catalogue, logos, and stream availability; some channels may legitimately return no playable stream.
+- A bridge-provided `notWebReady` hint is surfaced as stream metadata, but actual playback compatibility depends on Vega's existing player and platform networking support.
+- The provider passes through source-provided DRM metadata; it does not decrypt or bypass protected media.
