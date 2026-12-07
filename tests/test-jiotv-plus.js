@@ -5,9 +5,10 @@ const {getMeta}=require("../dist/jiotvplus/meta.js");
 const {getEpisodes}=require("../dist/jiotvplus/episodes.js");
 const {getStream}=require("../dist/jiotvplus/stream.js");
 const {getSettingsSchema}=require("../dist/jiotvplus/settings.js");
+const {getChannelCategory}=require("../dist/jiotvplus/api.js");
 
 const profile="https://cncverse.dpdns.org/u/test-profile/manifest.json";
-const makeId=(title,poster,nation="News",extra={})=>"cnc:"+Buffer.from(JSON.stringify([{url:"https://origin.example.test/"+title.replace(/\s+/g,"-")+".m3u8",title,poster,nation,...extra}])).toString("base64");
+const makeId=(title,poster,nation="News",extra={})=>"cnc:"+Buffer.from("JioTvPlus::"+JSON.stringify([{url:"https://origin.example.test/"+title.replace(/\s+/g,"-")+".m3u8",title,poster,nation,...extra}])).toString("base64");
 const metas=[
   {id:makeId("Sports HD","https://img.media.jio.com/sports.jpg","Sports"),type:"tv",name:"Sports HD",poster:"https://img.media.jio.com/sports.jpg",posterShape:"landscape",background:"https://img.media.jio.com/sports.jpg",description:"Sports"},
   {id:makeId("News 24","https://img.media.jio.com/news.jpg","News"),type:"tv",name:"News 24",poster:"https://img.media.jio.com/news.jpg",posterShape:"landscape",description:"News"},
@@ -30,7 +31,8 @@ function contextFactory(){
       if(url.includes("/catalog/tv/")){
         const genreMatch=url.match(/\/genre=([^/]+)\.json/);
         const genre=genreMatch?decodeURIComponent(genreMatch[1]):"";
-        return{status:200,data:{metas:genre?metas.filter(x=>x.description===genre):metas}};
+        // Simulate CNCVerse returning a mixed catalogue even for a genre filter.
+        return{status:200,data:{metas:genre?metas:metas}};
       }
       if(url.includes("/meta/tv/"))return{status:200,data:{meta:metas[0]}};
       if(url.includes("/stream/tv/"))return{status:200,data:{streams:media}};
@@ -41,6 +43,9 @@ function contextFactory(){
 }
 (async()=>{
   const test=contextFactory();
+  assert.equal(getChannelCategory(metas[0]),"Sports");
+  assert.equal(getChannelCategory({id:makeId("Plus Test2 HD","https://img.media.jio.com/test.jpg","News"),name:"Plus Test2 HD"}),"Other");
+
   const shelves=await catalog({providerContext:test.ctx});
   assert.deepEqual(shelves.map(x=>x.title),["All Channels","News","Sports","Movies"]);
   assert.deepEqual((await genres({providerContext:test.ctx})).map(x=>x.title),["News","Sports","Movies"]);
@@ -86,5 +91,5 @@ function contextFactory(){
   const settings=await getSettingsSchema({providerContext:test.ctx});
   assert.equal(settings[0].key,"jiotvplus_manifest_url");
   assert.equal(settings[0].defaultValue,"https://cncverse.dpdns.org/u/p_nt9abn9ebjjgaf/manifest.json");
-  console.log("Jio TV Plus tests passed: CNCVerse manifest, 1,005-channel catalog contract, genre shelves, search, Jio artwork, in-player switching, live HLS/DASH mapping, headers, DRM, and manifest settings.");
+  console.log("Jio TV Plus tests passed: encoded JioTV category extraction, unique genre shelves, search, channel artwork, channel switching, live HLS/DASH mapping, headers, DRM, and manifest settings.");
 })().catch(error=>{console.error(error);process.exitCode=1;});
