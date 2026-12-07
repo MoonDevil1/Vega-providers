@@ -187,7 +187,7 @@ function makeContext() {
   assert.equal(posts[1].image, "https://livetgtv.lovable.app/api/public/ls-image/zee-cinema-hd",
     "resolve website-relative channel artwork to HTTPS");
   assert.equal(posts[2].image,
-    "https://raw.githubusercontent.com/MoonDevil1/Vega-providers/main/assets/livetgtv/channel.svg",
+    "https://wsrv.nl/?url=https%3A%2F%2Fraw.githubusercontent.com%2FMoonDevil1%2FVega-providers%2Fmain%2Fassets%2Flivetgtv%2Fchannel.svg&w=400&h=300&fit=contain&bg=grey&cbg=grey&output=png",
     "channels without website artwork must use the neutral fallback, never the M3U logo");
   const websiteArtwork = await officialArtworkMap(context.context);
   assert.equal(officialLogoFor("Sony Max", websiteArtwork),
