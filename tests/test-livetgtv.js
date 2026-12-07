@@ -3,6 +3,7 @@ const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
 const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
 const publicChannelsUrl = "https://livetgtv.lovable.app/api/public/channels";
+const { officialArtworkMap, officialLogoFor } = require("../dist/livetgtv/official");
 const publicChannelUrl = (id) => publicChannelsUrl + "/" + encodeURIComponent(id);
 const {
   catalog,
@@ -185,6 +186,13 @@ function makeContext() {
     "prefer the website catalogue artwork when it has an exact channel-name match");
   assert.equal(posts[1].image, "https://livetgtv.lovable.app/api/public/ls-image/zee-cinema-hd",
     "resolve website-relative channel artwork to HTTPS");
+  assert.equal(posts[2].image,
+    "https://raw.githubusercontent.com/MoonDevil1/Vega-providers/main/assets/livetgtv/channel.svg",
+    "channels without website artwork must use the neutral fallback, never the M3U logo");
+  const websiteArtwork = await officialArtworkMap(context.context);
+  assert.equal(officialLogoFor("Sony Max", websiteArtwork),
+    "https://images.example.test/logos/Sony_MAX_HD.png",
+    "a quality-less channel name should reuse its unambiguous official website logo");
   assert.equal(posts[0].tag, "Movies");
   assert.equal(posts[0].cornerTag, "LIVE");
   assert.equal(context.calls.filter((entry) => entry.url === playlistUrl).length, 1,
@@ -226,6 +234,8 @@ function makeContext() {
   assert.equal(channelRows[0].type, "series");
   assert.equal(channelRows[0].image, posts[0].image);
   assert.equal(channelRows[1].image, posts[1].image);
+  assert.equal(channelRows[2].image, posts[2].image,
+    "the in-player channel list must also avoid playlist logo URLs");
   assert.equal(channelRows[1].description, "Movies");
   assert.equal(meta.webUrl, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Movies"]);
