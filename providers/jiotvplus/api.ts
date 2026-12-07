@@ -258,7 +258,7 @@ const CATEGORY_ALIASES: Record<string, string> = {
 
 export function getChannelCategory(meta: BridgeMeta): string {
   const name = String(meta.name || "").trim();
-  if (/\btest\b/i.test(name)) return "Other";
+  if (/test\s*\d*/i.test(name)) return "Other";
 
   const payload = decodeCncId(meta.id)[0] || {};
   const raw = String(
