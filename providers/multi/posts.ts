@@ -23,11 +23,11 @@ const HEADERS = {
 
 // ─── Helpers ────────────────────────────────────────────────────────────
 function resolveUrl(href: string | undefined, baseUrl: string): string {
-  if (!href) return "";
-  if (href.startsWith("http")) return href;
-  if (href.startsWith("//")) return "https:" + href;
+  const raw = String(href || "").trim().replace(/&amp;/gi, "&");
+  if (!raw || /^(?:data|blob|javascript):/i.test(raw)) return "";
   try {
-    return new URL(href, baseUrl).href;
+    const url = new URL(raw, baseUrl);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
   } catch {
     return "";
   }
@@ -50,27 +50,38 @@ function cssBackgroundUrl(style: string): string {
 function getPosterSrc(imgElement: any, cardElement?: any): string {
   const candidates: string[] = [];
   const add = (value: unknown) => {
-    const clean = String(value || "").trim();
-    if (clean && !/^data:image\/(?:gif|png);base64,/i.test(clean)) candidates.push(clean);
+    const clean = String(value || "").trim().replace(/&amp;/gi, "&");
+    if (!clean || /^(?:data|blob|javascript):/i.test(clean)) return;
+    try {
+      const parsed = new URL(clean, "https://multimovies.invalid/");
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") candidates.push(clean);
+    } catch {
+      // Ignore malformed lazy-image placeholders; keep trying other attributes.
+    }
   };
 
   if (imgElement?.length) {
-    // Home cards can expose a transparent src placeholder before lazy loading.
+    // Prefer the actual rendered image like Vega's reference provider. Use
+    // lazy attributes only when src is absent or a known placeholder.
+    const src = String(imgElement.attr("src") || "").trim();
+    const isPlaceholder = /placeholder|transparent|blank\.gif|no[-_]?image|spacer\.gif/i.test(src);
+    if (src && !isPlaceholder) add(src);
+
     for (const attr of ["data-src", "data-lazy-src", "data-original", "data-lazy", "data-image", "data-poster"]) {
       add(imgElement.attr(attr));
     }
-    add(srcSetUrl(imgElement.attr("data-srcset") || ""));
     add(srcSetUrl(imgElement.attr("srcset") || ""));
+    add(srcSetUrl(imgElement.attr("data-srcset") || ""));
 
     const picture = imgElement.parent();
     if (picture?.length) {
       picture.find("source").each((_index: number, node: any) => {
-        add(srcSetUrl(node.attribs?.["data-srcset"] || ""));
         add(srcSetUrl(node.attribs?.srcset || ""));
+        add(srcSetUrl(node.attribs?.["data-srcset"] || ""));
         add(node.attribs?.src || "");
       });
     }
-    add(imgElement.attr("src"));
+    if (isPlaceholder) add(src);
   }
 
   if (!candidates.length && cardElement?.length) {
