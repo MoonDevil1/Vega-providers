@@ -41,6 +41,16 @@ function extractAssignedObject(html: string, variable: string): any {
   return null;
 }
 
+function extractWatchItemPoster(html: string): string {
+  const match = /(?:const|let|var)\s+watchItem\s*=\s*\{[\s\S]*?["']poster["']\s*:\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/m.exec(html);
+  if (!match) return "";
+  try {
+    return JSON.parse(match[1]);
+  } catch {
+    return match[1].slice(1, -1).replace(/\\\//g, "/").replace(/\\\\/g, "\\").replace(/\\'/g, "'");
+  }
+}
+
 function resolveImageUrl(value: unknown, baseUrl: string): string {
   const raw = String(value || "").trim().replace(/&amp;/gi, "&");
   if (!raw || /^data:image\//i.test(raw)) return "";
@@ -121,6 +131,7 @@ export const getMeta = async function ({
     const detailPoster = $(".cinejoy-detail-poster img, .watch-poster img, .poster-image img").first();
     const ambientImage = $("#watchAmbientImage, .watch-bg img").first();
     result.poster = firstImageUrl([
+      extractWatchItemPoster(pageHtml),
       watchItem?.poster,
       detailPoster.attr("data-poster"),
       detailPoster.attr("data-src"),
