@@ -99,7 +99,7 @@ export async function officialArtworkMap(
           images.set(name, logo);
         }
         const alias = qualityAlias(name);
-        if (alias && alias !== name) {
+        if (alias) {
           const candidates = aliases.get(alias) || new Set<string>();
           candidates.add(logo);
           aliases.set(alias, candidates);
