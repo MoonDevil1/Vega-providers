@@ -219,8 +219,10 @@ function makeContext() {
     providerContext: context.context,
   });
   assert.equal(meta.title, "Sony Max HD");
-  assert.equal(meta.image, posts[0].image);
-  assert.equal(meta.poster, posts[0].image);
+  assert.equal(meta.image, posts[0].image.replace("&w=400&h=300", "&w=1280&h=720"),
+    "meta backdrop artwork must use the backdrop dimensions");
+  assert.equal(meta.poster, posts[0].image.replace("&w=400&h=300", "&w=300&h=450"),
+    "meta poster artwork must use the poster dimensions");
   assert.equal(meta.type, "series", "LiveTGTV channel picker must use series mode for the player episode sidebar");
   assert.equal(meta.linkList.length, 1);
   assert.equal(meta.linkList[0].title, "All Channels");
