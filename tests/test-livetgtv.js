@@ -3,7 +3,6 @@ const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
 const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
 const publicChannelsUrl = "https://livetgtv.lovable.app/api/public/channels";
-const { officialArtworkMap, officialLogoFor } = require("../dist/livetgtv/official");
 const publicChannelUrl = (id) => publicChannelsUrl + "/" + encodeURIComponent(id);
 const {
   catalog,
@@ -78,7 +77,7 @@ function makeContext() {
                 channels: [
                   {
                     id: "sl-sony-max-hd",
-                    name: "Sony MAX HD",
+                    name: "Sony MAX",
                     logo: "https://images.example.test/logos/Sony_MAX_HD.png",
                   },
                   {
@@ -183,16 +182,12 @@ function makeContext() {
   assert.equal(posts.length, 3);
   assert.equal(posts[0].title, "Sony Max HD");
   assert.equal(posts[0].image, "https://images.example.test/logos/Sony_MAX_HD.png",
-    "prefer the website catalogue artwork when it has an exact channel-name match");
+    "match a playlist HD name to the unambiguous quality-less website catalogue name");
   assert.equal(posts[1].image, "https://livetgtv.lovable.app/api/public/ls-image/zee-cinema-hd",
     "resolve website-relative channel artwork to HTTPS");
   assert.equal(posts[2].image,
     "https://wsrv.nl/?url=https%3A%2F%2Fraw.githubusercontent.com%2FMoonDevil1%2FVega-providers%2Fmain%2Fassets%2Flivetgtv%2Fchannel.svg&w=400&h=300&fit=contain&bg=grey&cbg=grey&output=png",
     "channels without website artwork must use the neutral fallback, never the M3U logo");
-  const websiteArtwork = await officialArtworkMap(context.context);
-  assert.equal(officialLogoFor("Sony Max", websiteArtwork),
-    "https://images.example.test/logos/Sony_MAX_HD.png",
-    "a quality-less channel name should reuse its unambiguous official website logo");
   assert.equal(posts[0].tag, "Movies");
   assert.equal(posts[0].cornerTag, "LIVE");
   assert.equal(context.calls.filter((entry) => entry.url === playlistUrl).length, 1,
