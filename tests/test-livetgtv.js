@@ -197,6 +197,22 @@ function makeContext() {
   assert.equal(context.calls.filter((entry) => entry.url === publicChannelsUrl).length, 1,
     "the official artwork catalogue should be cached briefly");
 
+  // Desktop's QuickJS provider VM does not currently expose String.normalize().
+  // Posts must still be returned when that browser-only method is unavailable.
+  const originalNormalize = String.prototype.normalize;
+  try {
+    String.prototype.normalize = undefined;
+    const quickJsPosts = await getPosts({
+      filter: "all",
+      page: 1,
+      providerContext: context.context,
+    });
+    assert.equal(quickJsPosts.length, 3,
+      "LiveTGTV home posts must not depend on String.prototype.normalize");
+  } finally {
+    String.prototype.normalize = originalNormalize;
+  }
+
   const movies = await getPosts({
     filter: "group:Movies",
     providerContext: context.context,

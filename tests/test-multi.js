@@ -3,7 +3,7 @@ const cheerio = require("cheerio");
 const { getMeta } = require("../dist/multi/meta.js");
 const { getEpisodes } = require("../dist/multi/episodes.js");
 
-const base = "https://m1.multimovies.courses";
+const base = "https://m1.multimovies.bar";
 const seriesUrl = base + "/series/test-show";
 
 function episodeCard(number, name, season) {
@@ -95,9 +95,9 @@ const singleSeasonNoSelectPage =
   '<div class="cinejoy-season-pill">Season 1</div>' +
   '<div class="cinejoy-season-grid active" id="cinejoy-season-1">' +
   '<div class="cinejoy-ep-card" id="ep-item-1-1">' +
-  '<a class="cinejoy-ep-thumb-link" href="https://m1.multimovies.courses/series/the-perfect-lie/season/1/episode/1">' +
+  '<a class="cinejoy-ep-thumb-link" href="https://m1.multimovies.bar/series/the-perfect-lie/season/1/episode/1">' +
   '<span class="cinejoy-ep-badge-num">E1</span></a>' +
-  '<a class="cinejoy-ep-name" title="Date" href="https://m1.multimovies.courses/series/the-perfect-lie/season/1/episode/1">Date</a>' +
+  '<a class="cinejoy-ep-name" title="Date" href="https://m1.multimovies.bar/series/the-perfect-lie/season/1/episode/1">Date</a>' +
   '</div></div></body></html>';
 
 const episodeRequests = [];

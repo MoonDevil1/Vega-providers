@@ -1,5 +1,5 @@
 const urlsEndpoint = "https://raw.githubusercontent.com/Zenda-Cross/vega-providers/refs/heads/main/urls.json";
-const fallbackUrl = "https://m1.multimovies.courses";
+const fallbackUrl = "https://m1.multimovies.bar";
 const cacheTtl = 10 * 60 * 1000;
 
 type ProviderUrls = Record<string, { url: string }>;

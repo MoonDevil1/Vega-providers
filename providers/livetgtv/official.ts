@@ -11,8 +11,17 @@ const artworkCache = new WeakMap<ProviderContext, ArtworkCache>();
 const artworkRequests = new WeakMap<ProviderContext, Promise<Map<string, string>>>();
 
 export function normalizePublicChannelName(value: string): string {
-  return String(value || "")
-    .normalize("NFKD")
+  const raw = String(value || "");
+  let normalized = raw;
+  // QuickJS's provider VM does not implement String.prototype.normalize.
+  // Keep matching functional there while retaining accent folding on runtimes
+  // that provide Unicode normalization.
+  try {
+    if (typeof raw.normalize === "function") normalized = raw.normalize("NFKD");
+  } catch {
+    // Fall back to the original channel name in restricted JS runtimes.
+  }
+  return normalized
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9\u0080-\uFFFF]+/g, " ")
