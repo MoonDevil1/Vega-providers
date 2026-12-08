@@ -196,6 +196,33 @@ const providerContext = {
   assert.equal(seriesMeta.linkList.length, 1);
   assert.ok(seriesMeta.linkList[0].episodesLink);
 
+  // The legacy .courses host now redirects to .bar. Exercise the no-discovery
+  // path so Desktop can use the canonical host directly instead of relying on
+  // a cross-host redirect in its checked provider network bridge.
+  const fallbackRequests = [];
+  const fallbackContext = {
+    cheerio,
+    axios: {
+      get: async (url) => {
+        if (url === "https://multimovies.wtf/") {
+          return { data: "<html><body>No domain link</body></html>", status: 200 };
+        }
+        fallbackRequests.push(new URL(url));
+        return { data: listingPage, status: 200 };
+      },
+    },
+  };
+  const fallbackPosts = await getPosts({
+    filter: "latest-movies",
+    page: 1,
+    providerContext: fallbackContext,
+  });
+  assert.equal(fallbackPosts.length, 1,
+    "MultiMovies must return home posts when domain discovery has no usable link");
+  assert.equal(fallbackRequests[0].origin, "https://m1.multimovies.bar",
+    "MultiMovies must use the live canonical .bar host without a redirect");
+  assert.equal(fallbackPosts[0].link, "https://m1.multimovies.bar/movie/sample-title");
+
   console.log("MultiMovies catalog and Open Graph metadata regression tests passed.");
 })().catch((error) => {
   console.error(error);
