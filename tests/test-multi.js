@@ -3,7 +3,7 @@ const cheerio = require("cheerio");
 const { getMeta } = require("../dist/multi/meta.js");
 const { getEpisodes } = require("../dist/multi/episodes.js");
 
-const base = "https://m1.multimovies.courses";
+const base = "https://m1.multimovies.bar";
 const seriesUrl = base + "/series/test-show";
 
 function episodeCard(number, name, season) {
