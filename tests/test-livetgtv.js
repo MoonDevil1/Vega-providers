@@ -4,6 +4,7 @@ const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
 const publicChannelsUrl = "https://livetgtv.lovable.app/api/public/channels";
 const publicChannelUrl = (id) => publicChannelsUrl + "/" + encodeURIComponent(id);
+const { officialArtworkMap, officialLogoFor } = require("../dist/livetgtv/official");
 const {
   catalog,
   genres,
@@ -84,6 +85,11 @@ function makeContext() {
                     id: "sl-zee-cinema-hd",
                     name: "Zee Cinema HD",
                     logo: "/api/public/ls-image/zee-cinema-hd",
+                  },
+                  {
+                    id: "jo-460",
+                    name: "Star Sports Select 1 HD",
+                    logo: "https://img.media.jio.com/tvpimages/96/65/302113_1753203781039_l_medium.jpg",
                   },
                 ],
               },
@@ -182,14 +188,20 @@ function makeContext() {
   assert.equal(posts.length, 3);
   assert.equal(posts[0].title, "Sony Max HD");
   assert.equal(posts[0].image,
-    "https://wsrv.nl/?url=https%3A%2F%2Fimages.example.test%2Flogos%2FSony_MAX_HD.png&w=400&h=300&fit=contain&bg=grey&cbg=grey&output=png",
-    "match a playlist HD name to the unambiguous quality-less website catalogue name and normalize its artwork");
+    "https://images.example.test/logos/Sony_MAX_HD.png",
+    "use the exact logo URL from the LiveTGTV website catalogue");
   assert.equal(posts[1].image,
-    "https://wsrv.nl/?url=https%3A%2F%2Flivetgtv.lovable.app%2Fapi%2Fpublic%2Fls-image%2Fzee-cinema-hd&w=400&h=300&fit=contain&bg=grey&cbg=grey&output=png",
-    "resolve website-relative channel artwork and normalize it for Vega clients");
+    "https://livetgtv.lovable.app/api/public/ls-image/zee-cinema-hd",
+    "resolve website-relative channel artwork and preserve the site's exact image URL");
   assert.equal(posts[2].image,
-    "https://wsrv.nl/?url=https%3A%2F%2Fraw.githubusercontent.com%2FMoonDevil1%2FVega-providers%2Fmain%2Fassets%2Flivetgtv%2Fchannel.svg&w=400&h=300&fit=contain&bg=grey&cbg=grey&output=png",
+    "https://raw.githubusercontent.com/MoonDevil1/Vega-providers/main/assets/livetgtv/channel.svg",
     "channels without website artwork must use the neutral fallback, never the M3U logo");
+  const siteArtwork = await officialArtworkMap(context.context);
+  assert.equal(
+    officialLogoFor("Star Sports Select 1", siteArtwork, ["460"]),
+    "https://img.media.jio.com/tvpimages/96/65/302113_1753203781039_l_medium.jpg",
+    "match the website's jo-460 logo using the M3U numeric tvg-id even when names differ"
+  );
   assert.equal(posts[0].tag, "Movies");
   assert.equal(posts[0].cornerTag, "LIVE");
   assert.equal(context.calls.filter((entry) => entry.url === playlistUrl).length, 1,
@@ -235,10 +247,10 @@ function makeContext() {
     providerContext: context.context,
   });
   assert.equal(meta.title, "Sony Max HD");
-  assert.equal(meta.image, posts[0].image.replace("&w=400&h=300", "&w=1280&h=720"),
-    "meta backdrop artwork must use the backdrop dimensions");
-  assert.equal(meta.poster, posts[0].image.replace("&w=400&h=300", "&w=300&h=450"),
-    "meta poster artwork must use the poster dimensions");
+  assert.equal(meta.image, posts[0].image,
+    "meta backdrop artwork must use the exact LiveTGTV site logo URL");
+  assert.equal(meta.poster, posts[0].image,
+    "meta poster artwork must use the exact LiveTGTV site logo URL");
   assert.equal(meta.type, "series", "LiveTGTV channel picker must use series mode for the player episode sidebar");
   assert.equal(meta.linkList.length, 1);
   assert.equal(meta.linkList[0].title, "All Channels");
