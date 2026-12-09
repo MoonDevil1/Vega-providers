@@ -3,7 +3,8 @@ const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
 const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
 const { catalog, genres } = require("../dist/livetgtv/catalog");
-const { channelsUrl, channelLink } = require("../dist/livetgtv/channels");
+const channelsUrl = "https://livetgtv.lovable.app/api/public/channels";
+const channelLink = (id) => "livetgtv://channel/" + encodeURIComponent(id);
 
 const drm = { type: "clearkey", keyId: "a".repeat(32), key: "b".repeat(32) };
 const list = {
