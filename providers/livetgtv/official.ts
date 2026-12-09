@@ -52,7 +52,7 @@ function logoScore(value: string): number {
   try {
     const host = new URL(value).hostname.toLowerCase();
     if (host === "livetgtv.lovable.app") return 3;
-    if (host === "jiotvimages.cdn.jio.com") return 2;
+    if (host === "jiotvimages.cdn.jio.com" || host === "img.media.jio.com") return 2;
     return 1;
   } catch {
     return 0;
@@ -69,9 +69,9 @@ function parseJson(value: unknown): any {
 }
 
 /**
- * The website catalogue contains its preferred artwork URLs, including its
- * own /api/public/ls-image paths for live events. Match by display name and
- * use the bundled neutral fallback when the site has no matching logo.
+ * The website catalogue contains the preferred artwork URLs for its channels.
+ * Match by the playlist tvg-id first, then display name and a unique
+ * quality-less alias; use the bundled fallback only when no site logo matches.
  */
 export async function officialArtworkMap(
   providerContext: ProviderContext,
@@ -102,7 +102,25 @@ export async function officialArtworkMap(
       for (const item of items) {
         const name = normalizePublicChannelName(item?.name);
         const logo = absoluteLogo(item?.logo);
-        if (!name || !logo) continue;
+        if (!logo) continue;
+
+        // The site's Jio catalogue IDs use values such as "jo-460", while
+        // the playlist often carries the numeric tvg-id ("460"). Index both
+        // forms so channel artwork still matches when display names differ.
+        const publicId = String(item?.id || "").trim().toLowerCase();
+        if (publicId) {
+          const idKeys = ["id:" + publicId];
+          const idSuffix = publicId.match(/^(?:jo|sl|fc)-(.+)$/i);
+          if (idSuffix) idKeys.push("id:" + idSuffix[1].toLowerCase());
+          for (const key of idKeys) {
+            const existingIdLogo = images.get(key);
+            if (!existingIdLogo || logoScore(logo) > logoScore(existingIdLogo)) {
+              images.set(key, logo);
+            }
+          }
+        }
+
+        if (!name) continue;
         const existing = images.get(name);
         if (!existing || logoScore(logo) > logoScore(existing)) {
           images.set(name, logo);
@@ -140,7 +158,19 @@ export async function officialArtworkMap(
 export function officialLogoFor(
   title: string,
   images: Map<string, string>,
+  tvgIds: string[] = [],
 ): string {
+  for (const rawId of tvgIds) {
+    const id = String(rawId || "").trim().toLowerCase();
+    if (!id) continue;
+    const byId = images.get("id:" + id);
+    if (byId) return byId;
+    const suffix = id.match(/^(?:jo|sl|fc)-(.+)$/i);
+    if (suffix) {
+      const bySuffix = images.get("id:" + suffix[1].toLowerCase());
+      if (bySuffix) return bySuffix;
+    }
+  }
   const normalized = normalizePublicChannelName(title);
   return images.get(normalized) ||
     images.get("alias:" + qualityAlias(normalized)) ||
