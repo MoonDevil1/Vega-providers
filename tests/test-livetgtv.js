@@ -218,7 +218,7 @@ function makeContext() {
       page: 1,
       providerContext: context.context,
     });
-    assert.equal(quickJsPosts.length, 3,
+    assert.equal(quickJsPosts.length, 4,
       "LiveTGTV home posts must not depend on String.prototype.normalize");
   } finally {
     String.prototype.normalize = originalNormalize;
