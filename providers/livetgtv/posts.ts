@@ -14,7 +14,7 @@ function toPost(channel: Channel, artwork: Map<string, string>): Post {
   return {
     title: channel.title,
     link: channelLink(channel.id),
-    image: desktopLogoUrl(officialLogoFor(channel.title, artwork)),
+    image: desktopLogoUrl(officialLogoFor(channel.title, artwork, channel.tvgIds)),
     aspectRatio: 4 / 3,
     tag: channel.category || channel.groups[0] || "Live TV",
     cornerTag: "LIVE",
