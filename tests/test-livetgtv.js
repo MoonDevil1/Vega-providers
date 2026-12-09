@@ -4,7 +4,6 @@ const { getMeta } = require("../dist/livetgtv/meta");
 const { getStream } = require("../dist/livetgtv/stream");
 const publicChannelsUrl = "https://livetgtv.lovable.app/api/public/channels";
 const publicChannelUrl = (id) => publicChannelsUrl + "/" + encodeURIComponent(id);
-const { officialArtworkMap, officialLogoFor } = require("../dist/livetgtv/official");
 const {
   catalog,
   genres,
@@ -45,6 +44,8 @@ const playlistFixture = [
   "#EXTVLCOPT:http-user-agent=Vega Test Player/1.0",
   '#EXTHTTP:{"cookie":"session=aajtak"}',
   "https://cdn.example.test/aajtak/live.m3u8?token=live",
+  '#EXTINF:-1 tvg-id="460" tvg-name="Star Sports Select 1 Hindi" tvg-logo="https://cdn.example.test/logos/star-select.png" group-title="Sports", Star Sports Select 1 Hindi',
+  "https://cdn.example.test/star-select/live.m3u8",
   ""
 ].join("\n");
 
@@ -135,7 +136,7 @@ function makeContext() {
 
 (async () => {
   const parsed = parsePlaylist(playlistFixture);
-  assert.equal(parsed.length, 3, "alternate provider records must not create duplicate channel tiles");
+  assert.equal(parsed.length, 4, "alternate provider records must not create duplicate channel tiles");
   assert.equal(parsed[0].tvgId, "476");
   assert.deepEqual(parsed[0].tvgIds, ["476"]);
   assert.equal(parsed[0].title, "Sony Max HD");
@@ -185,7 +186,7 @@ function makeContext() {
     page: 1,
     providerContext: context.context,
   });
-  assert.equal(posts.length, 3);
+  assert.equal(posts.length, 4);
   assert.equal(posts[0].title, "Sony Max HD");
   assert.equal(posts[0].image,
     "https://images.example.test/logos/Sony_MAX_HD.png",
@@ -196,12 +197,10 @@ function makeContext() {
   assert.equal(posts[2].image,
     "https://raw.githubusercontent.com/MoonDevil1/Vega-providers/main/assets/livetgtv/channel.svg",
     "channels without website artwork must use the neutral fallback, never the M3U logo");
-  const siteArtwork = await officialArtworkMap(context.context);
-  assert.equal(
-    officialLogoFor("Star Sports Select 1", siteArtwork, ["460"]),
+  assert.equal(posts[3].title, "Star Sports Select 1 Hindi");
+  assert.equal(posts[3].image,
     "https://img.media.jio.com/tvpimages/96/65/302113_1753203781039_l_medium.jpg",
-    "match the website's jo-460 logo using the M3U numeric tvg-id even when names differ"
-  );
+    "match the site's jo-460 logo using the M3U numeric tvg-id when channel names differ");
   assert.equal(posts[0].tag, "Movies");
   assert.equal(posts[0].cornerTag, "LIVE");
   assert.equal(context.calls.filter((entry) => entry.url === playlistUrl).length, 1,
@@ -255,15 +254,18 @@ function makeContext() {
   assert.equal(meta.linkList.length, 1);
   assert.equal(meta.linkList[0].title, "All Channels");
   const channelRows = meta.linkList[0].directLinks;
-  assert.equal(channelRows.length, 3, "all playlist channels must be selectable in the player sidebar");
-  assert.deepEqual(channelRows.map((item) => item.title), ["Sony Max HD", "Zee Cinema HD", "Aaj Tak"]);
+  assert.equal(channelRows.length, 4, "all playlist channels must be selectable in the player sidebar");
+  assert.deepEqual(channelRows.map((item) => item.title), ["Sony Max HD", "Zee Cinema HD", "Aaj Tak", "Star Sports Select 1 Hindi"]);
   assert.equal(channelRows[0].link, posts[0].link, "the clicked channel must remain the initial selection");
   assert.equal(channelRows[0].type, "series");
   assert.equal(channelRows[0].image, posts[0].image);
   assert.equal(channelRows[1].image, posts[1].image);
   assert.equal(channelRows[2].image, posts[2].image,
     "the in-player channel list must also avoid playlist logo URLs");
+  assert.equal(channelRows[3].image, posts[3].image,
+    "the in-player channel list must use the matched LiveTGTV website logo");
   assert.equal(channelRows[1].description, "Movies");
+  assert.equal(channelRows[3].description, "Sports");
   assert.equal(meta.webUrl, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(meta.tags)), ["Live TV", "Movies"]);
 
@@ -351,7 +353,7 @@ function makeContext() {
   ), true, "LiveTGTV requests must stay within its official public API and playlist");
 
   const onlyChannels = await channels(context.context);
-  assert.equal(onlyChannels.length, 3);
+  assert.equal(onlyChannels.length, 4);
   console.log("LiveTGTV channel scale, alternate providers, dynamic categories, artwork metadata, HLS/DASH, headers, cookies, ClearKey and fresh playback tests passed.");
 })().catch((error) => {
   console.error(error);
