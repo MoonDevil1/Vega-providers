@@ -537,7 +537,7 @@ async function resolveTheNeozen(
       // ordinary, non-DRM media URLs that Vega can play natively.
       let mirrorHost = "";
       try { mirrorHost = new URL(mirror.url).hostname.toLowerCase(); } catch {}
-      const isPackedXvid = /^(?:www\\.)?(?:hanerix\\.com|morencius\\.com|vibuxer\\.com|n1mwq\\.org)$/i.test(mirrorHost);
+      const isPackedXvid = /^(?:www\.)?(?:hanerix\.com|morencius\.com|vibuxer\.com|n1mwq\.org)$/i.test(mirrorHost);
       const fallback = isPackedXvid
         ? await iqstMirrorExtractor(mirror.url, signal, ctx.axios, headers)
         : await resolvePublicEmbed(mirror.url, signal, ctx);
