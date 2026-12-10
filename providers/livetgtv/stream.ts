@@ -32,6 +32,7 @@ export async function getStream({ link, providerContext, signal, isDownload }: {
       server: matches.length > 1 ? "TG Hub • " + channel.category + " • " + (streams.length + 1) : "TG Hub • " + channel.title,
       link: channel.url,
       type: mediaType(channel.url, channel.manifestType),
+      ...(channel.quality ? { quality: channel.quality } : {}),
       tag: channel.category,
       tags: channel.tags,
       ...(Object.keys(channel.headers).length ? { headers: channel.headers } : {}),
