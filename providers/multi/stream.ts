@@ -546,7 +546,7 @@ async function resolveTheNeozen(
           streams.push({ ...stream, server: mirror.name + " / " + stream.server });
         }
       }
-      if (streams.length) break;
+      if (streams.length && !isPackedXvid) break;
     } catch (error: any) {
       console.warn("[stream] Theneozen mirror failed:", mirror.name, error?.message || error);
     }
