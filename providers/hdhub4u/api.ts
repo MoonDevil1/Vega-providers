@@ -20,6 +20,7 @@ export interface HubMeta {
   poster?: string;
   background?: string;
   posterShape?: string;
+  logo?: string;
   description?: string;
   releaseInfo?: string;
   year?: number;
