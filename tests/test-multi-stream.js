@@ -530,6 +530,67 @@ async function main() {
   assert.ok(!vidoutMasterStreams.some((stream) => stream.link === vidoutMaster),
     "VIDOUT master must be expanded when it contains a thumbnail-only variant");
 
+  // Current MultiMovies GD Mirror uses the Theneozen embed API. The old
+  // IQSmart-only route treated this domain as a generic iframe and returned
+  // no native media URL even though its Vidara mirror exposes /api/stream.
+  const theneozenEmbedUrl = "https://streams.theneozen.com/embed/movie/tt35866986?key=fixture";
+  const theneozenEvidUrl = "https://pro.theneozen.com/evid/gvjk20t";
+  const vidaraUrl = "https://vidara.to/e/dd1e14a6bcc6";
+  const vidaraPlayerUrl = "https://goqbiqgfas.com/e/dd1e14a6bcc6";
+  const theneozenMediaUrl = "https://cdn.example.test/theneozen/master.m3u8?token=fixture";
+  const theneozenWatchHtml = '<script>const watchConfig = ' + JSON.stringify({
+    initialServers: [{
+      id: "gd",
+      name: "GD mirror",
+      type: "iframe",
+      url: theneozenEmbedUrl,
+      quality: "HD",
+    }],
+  }) + ';</script>';
+  const theneozenEmbedHtml = '<div id="quality-links"><a href="#" data-link="' +
+    theneozenEvidUrl + '" class="active">Movie file</a></div>';
+  const theneozenEvidHtml = '<ul><li class="server-item active" data-link="' +
+    vidaraUrl + '" data-source-key="vdr"><div class="server-name">VIDARA</div></li></ul>';
+  const vidaraHtml = "var MIRROR = '" + vidaraPlayerUrl +
+    "'; var MIRROR_ORIGIN = 'https://goqbiqgfas.com';";
+  let theneozenApiPayload = null;
+  const theneozenContext = {
+    axios: {
+      async get(url) {
+        if (url === episodeUrl) return { data: theneozenWatchHtml, status: 200, headers: {} };
+        if (url === theneozenEmbedUrl) return { data: theneozenEmbedHtml, status: 200, headers: {} };
+        if (url === theneozenEvidUrl) return { data: theneozenEvidHtml, status: 200, headers: {} };
+        if (url === vidaraUrl) return { data: vidaraHtml, status: 200, headers: {} };
+        throw new Error("Unexpected Theneozen test URL: " + url);
+      },
+      async post(url, body, config) {
+        assert.equal(url, "https://goqbiqgfas.com/api/stream");
+        assert.equal(body.filecode, "dd1e14a6bcc6");
+        assert.equal(body.device, "web");
+        assert.deepEqual(body.codecs, []);
+        assert.equal(config.headers.Origin, "https://goqbiqgfas.com");
+        theneozenApiPayload = {
+          streaming_url: theneozenMediaUrl,
+          title: "Fixture movie",
+          subtitles: null,
+        };
+        return { data: theneozenApiPayload, status: 200, headers: {} };
+      },
+    },
+    cheerio: null,
+  };
+  const theneozenStreams = await getStream({
+    link: episodeUrl,
+    type: "movie",
+    signal: new AbortController().signal,
+    providerContext: theneozenContext,
+  });
+  assert.ok(theneozenStreams.some((stream) =>
+    stream.link === theneozenMediaUrl && stream.type === "m3u8" &&
+    stream.server.toLowerCase().includes("vidara")),
+  "Theneozen GD Mirror must resolve Vidara's filecode API into a native HLS stream");
+  assert.ok(theneozenApiPayload, "Theneozen playback API must be called for the active Vidara mirror");
+
   console.log("MultiMovies playable-media-only regression tests passed");
 }
 

@@ -19,6 +19,7 @@ const BASE_HEADERS: Record<string, string> = {
 
 const CINEVERSE_RE = /rozgarlelo\.modiplay\.xyz\/embed\//i;
 const IQST_RE      = /streams\.iqsmartgames\.com\/embed\//i;
+const THENEOZEN_RE = /streams\.theneozen\.com\/embed\//i;
 const VIDBOLT_RE   = /vidbolt\.xyz\//i;
 const VIDOUT_RE    = /vidout\.pages\.dev\//i;
 const FILMU_RE     = /embed\.filmu\.in\//i;
@@ -418,6 +419,137 @@ async function resolveFilmu(
   return out;
 }
 
+/* Resolve the current Theneozen-backed GD Mirror server.
+ * Its embed page points to a pro.theneozen.com/evid page, whose active
+ * Vidara mirror redirects to a JS player that exposes /api/stream. */
+async function resolveTheNeozen(
+  url: string,
+  signal: AbortSignal,
+  ctx: ProviderContext,
+): Promise<Stream[]> {
+  const headers = { ...BASE_HEADERS, ...(ctx.commonHeaders || {}) };
+  let embedHtml = "";
+  try {
+    const response = await ctx.axios.get(url, {
+      headers: { ...headers, Referer: new URL(url).origin + "/" },
+      signal, timeout: 10000, maxRedirects: 5,
+    });
+    embedHtml = String(response.data || "");
+  } catch (error: any) {
+    console.warn("[stream] Theneozen embed failed:", error?.message || error);
+    return [];
+  }
+
+  const evidUrl = embedHtml.match(
+    /data-link\s*=\s*["'](https?:\/\/pro\.theneozen\.com\/evid\/[^"']+)["']/i,
+  )?.[1]?.replace(/&amp;/g, "&");
+  if (!evidUrl) {
+    console.warn("[stream] Theneozen evid link not found");
+    return [];
+  }
+
+  let evidHtml = "";
+  try {
+    const response = await ctx.axios.get(evidUrl, {
+      headers: { ...headers, Referer: url },
+      signal, timeout: 10000, maxRedirects: 5,
+    });
+    evidHtml = String(response.data || "");
+  } catch (error: any) {
+    console.warn("[stream] Theneozen evid page failed:", error?.message || error);
+    return [];
+  }
+
+  const mirrors: Array<{ name: string; url: string }> = [];
+  const itemRe = /<li\b([^>]*class\s*=\s*["'][^"']*server-item[^"']*["'][^>]*)>([\s\S]*?)<\/li>/gi;
+  let item: RegExpExecArray | null;
+  while ((item = itemRe.exec(evidHtml)) !== null) {
+    const attrs = item[1] || "";
+    const mirrorUrl = attrs.match(/\bdata-link\s*=\s*["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g, "&") || "";
+    if (!/^https?:\/\//i.test(mirrorUrl)) continue;
+    const name = (item[2].match(/class\s*=\s*["'][^"']*server-name[^"']*["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] ||
+      item[2].match(/class\s*=\s*["'][^"']*server-name[^"']*["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || "")
+      .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    mirrors.push({ name: name || "Mirror", url: mirrorUrl });
+  }
+
+  const streams: Stream[] = [];
+  for (const mirror of mirrors) {
+    if (signal.aborted) break;
+    try {
+      if (/^https?:\/\/vidara\.to\/e\//i.test(mirror.url)) {
+        const mirrorPage = await ctx.axios.get(mirror.url, {
+          headers: { ...headers, Referer: evidUrl },
+          signal, timeout: 9000, maxRedirects: 4,
+        });
+        const mirrorHtml = String(mirrorPage.data || "");
+        const mirrorTarget = mirrorHtml.match(
+          /\bvar\s+MIRROR\s*=\s*(["'])(https?:\/\/[^"']+)\1/i,
+        )?.[2];
+        if (!mirrorTarget) continue;
+
+        const playerUrl = new URL(mirrorTarget);
+        const filecode = playerUrl.pathname.split("/").filter(Boolean).pop() || "";
+        if (!filecode) continue;
+        const playerOrigin = playerUrl.origin;
+        const ua = String(headers["User-Agent"] || headers["user-agent"] || BASE_HEADERS["User-Agent"]);
+        const device = /android/i.test(ua) ? "android" : /iphone|ipad|ipod/i.test(ua) ? "ios" : "web";
+        const apiResponse = await ctx.axios.post(playerOrigin + "/api/stream", {
+          filecode,
+          device,
+          codecs: [],
+        }, {
+          headers: {
+            ...headers,
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            Origin: playerOrigin,
+            Referer: playerUrl.origin + playerUrl.pathname,
+          },
+          signal, timeout: 12000,
+        });
+        let payload: any = apiResponse.data;
+        if (typeof payload === "string") {
+          try { payload = JSON.parse(payload); } catch { payload = null; }
+        }
+        const mediaUrl = String(payload?.streaming_url || "").trim();
+        if (/^https?:\/\//i.test(mediaUrl) && /\.(?:m3u8|mp4|m4v)(?:[?#]|$)/i.test(mediaUrl)) {
+          const subtitles = Array.isArray(payload?.subtitles)
+            ? payload.subtitles.filter((track: any) => /^https?:\/\//i.test(String(track?.file_path || ""))).map((track: any) => ({
+                title: String(track.language || "Subtitle"),
+                language: String(track.language || "und"),
+                type: "text/vtt",
+                uri: String(track.file_path),
+              }))
+            : [];
+          streams.push({
+            server: mirror.name,
+            link: mediaUrl,
+            type: /\.(?:mp4|m4v)(?:[?#]|$)/i.test(mediaUrl) ? "mp4" : "m3u8",
+            headers: { "User-Agent": ua, Referer: playerOrigin + "/" },
+            ...(subtitles.length ? { subtitles } : {}),
+          });
+          break;
+        }
+      }
+
+      // Keep other advertised mirrors as safe fallbacks when they expose
+      // ordinary, non-DRM media URLs that Vega can play natively.
+      const fallback = await resolvePublicEmbed(mirror.url, signal, ctx);
+      for (const stream of fallback) {
+        if (!streams.some((existing) => existing.link === stream.link)) {
+          streams.push({ ...stream, server: mirror.name + " / " + stream.server });
+        }
+      }
+      if (streams.length) break;
+    } catch (error: any) {
+      console.warn("[stream] Theneozen mirror failed:", mirror.name, error?.message || error);
+    }
+  }
+  console.log("[stream] Theneozen resolved " + streams.length + " playable stream(s)");
+  return streams;
+}
+
 /* ================================================================== */
 /*  Route dispatcher — passes inner signal so timeout actually cancels */
 /* ================================================================== */
@@ -453,6 +585,9 @@ async function routeServer(
 
   if (CINEVERSE_RE.test(url)) {
     return cineverseExtractor(url, signal, ctx.axios, ctx.cheerio, h, ctx);
+  }
+  if (THENEOZEN_RE.test(url)) {
+    return resolveTheNeozen(url, signal, ctx);
   }
   if (IQST_RE.test(url)) {
     return iqstExtractor(url, signal, ctx.axios, ctx.cheerio, h, ctx);
