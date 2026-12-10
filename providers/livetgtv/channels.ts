@@ -112,7 +112,7 @@ function parseClearKey(value: string): Record<string, string> {
       const decode = (input: string) => {
         try {
           const binary = typeof atob === "function" ? atob(input) : "";
-          return Array.from(binary).map((char) => char.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+          return Array.from(binary).map((char) => char.charCodeAt(0)("0" + char.charCodeAt(0).toString(16)).slice(-2)).join("");
         } catch { return ""; }
       };
       const idHex = /^[a-f\d]{32}$/i.test(entry.kid) ? entry.kid : decode(kid);
