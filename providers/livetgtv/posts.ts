@@ -3,12 +3,13 @@ import { Channel, channelLink, channels, channelsByCategory, channelsByLanguage,
 import { channelImage } from "./images";
 
 function uniqueChannels(items: Channel[]): Channel[] {
-  const seen = new Set<string>();
-  return items.filter((item) => {
-    if (seen.has(item.id)) return false;
-    seen.add(item.id);
-    return true;
-  });
+  const unique = new Map<string, Channel>();
+  for (const item of items) {
+    const existing = unique.get(item.id);
+    if (!existing) unique.set(item.id, item);
+    else if (!existing.image && item.image) unique.set(item.id, { ...existing, image: item.image });
+  }
+  return Array.from(unique.values());
 }
 
 function toPost(channel: Channel): Post {
