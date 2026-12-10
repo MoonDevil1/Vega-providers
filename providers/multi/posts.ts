@@ -137,17 +137,22 @@ async function posts(
   url: string,
   signal: AbortSignal | undefined,
   headers: Record<string, string>,
+  axios: ProviderContext["axios"],
   cheerio: ProviderContext["cheerio"],
   route: string,
   urlObject: URL,
 ): Promise<Post[]> {
   try {
-    const res = await fetch(url, {
+    const res = await axios.get(url, {
       headers: { ...headers, Referer: baseUrl },
       signal,
+      timeout: 15000,
+      maxRedirects: 5,
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText} | URL ${url}`);
-    const $ = cheerio.load(await res.text());
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error(`HTTP ${res.status} | URL ${url}`);
+    }
+    const $ = cheerio.load(String(res.data || ""));
     const posts: Post[] = [];
     
     // The /episodes listing uses .episode-preview anchors instead of poster cards.
@@ -253,9 +258,16 @@ async function posts(
     if (posts.length === 0) {
       const fallback = new URL(urlObject.href);
       try {
-        const retry = await fetch(fallback.href, { headers: { ...headers, Referer: baseUrl }, signal });
-        if (!retry.ok) throw new Error(`HTTP ${retry.status} ${retry.statusText}`);
-        const $fallback = cheerio.load(await retry.text());
+        const retry = await axios.get(fallback.href, {
+          headers: { ...headers, Referer: baseUrl },
+          signal,
+          timeout: 12000,
+          maxRedirects: 5,
+        });
+        if (retry.status < 200 || retry.status >= 300) {
+          throw new Error(`HTTP ${retry.status}`);
+        }
+        const $fallback = cheerio.load(String(retry.data || ""));
         $fallback("a[href*='/movie/'], a[href*='/series/']").each((_i: number, node: any) => {
           const anchor = $fallback(node);
           const rawHref = String(anchor.attr("href") || "");
@@ -335,7 +347,7 @@ export async function getPosts({
   const url = urlObject.href;
   console.log(`[MultiMovies] Fetching: ${url}`);
 
-  return posts(baseUrl, url, signal, HEADERS, cheerio, route, urlObject);
+  return posts(baseUrl, url, signal, HEADERS, axios, cheerio, route, urlObject);
 }
 
 // =====================================================================
@@ -370,12 +382,16 @@ export async function getSearchPosts({
   console.log(`[MultiMovies] Searching: ${url}`);
 
   try {
-    const res = await fetch(url, {
+    const res = await axios.get(url, {
       headers: { ...HEADERS, Referer: baseUrl },
       signal,
+      timeout: 15000,
+      maxRedirects: 5,
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText} | URL ${url}`);
-    const $ = cheerio.load(await res.text());
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error(`HTTP ${res.status} | URL ${url}`);
+    }
+    const $ = cheerio.load(String(res.data || ""));
     const posts: Post[] = [];
 
     // ── Primary: poster-card ──
@@ -429,9 +445,16 @@ export async function getSearchPosts({
       fallback.searchParams.set("q", String(searchQuery || "").trim());
       fallback.searchParams.set("page", String(Math.max(1, page)));
       try {
-        const retry = await fetch(fallback.href, { headers: { ...HEADERS, Referer: baseUrl }, signal });
-        if (!retry.ok) throw new Error(`HTTP ${retry.status} ${retry.statusText}`);
-        const $fallback = cheerio.load(await retry.text());
+        const retry = await axios.get(fallback.href, {
+          headers: { ...HEADERS, Referer: baseUrl },
+          signal,
+          timeout: 12000,
+          maxRedirects: 5,
+        });
+        if (retry.status < 200 || retry.status >= 300) {
+          throw new Error(`HTTP ${retry.status}`);
+        }
+        const $fallback = cheerio.load(String(retry.data || ""));
         $fallback("article, .result-item, .item, a[href*='/movie/'], a[href*='/series/']").each((_i: number, node: any) => {
           const card = $fallback(node);
           const anchor = card.is("a") ? card : card.find("a[href*='/movie/'], a[href*='/series/']").first();

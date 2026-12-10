@@ -47,6 +47,7 @@ const providerContext = {
   cheerio,
   axios: {
     get: async (url) => {
+      const requestUrl = new URL(String(url));
       if (url === "https://multimovies.wtf/") return { data: landingPage, status: 200 };
       if (url.endsWith("/movie/og-sample")) {
         return { data: '<html><head>' +
@@ -64,21 +65,13 @@ const providerContext = {
           '<meta property="og:description" content="Series synopsis.">' +
           '</head><body></body></html>', status: 200 };
       }
-      return { data: activeListingPage, status: 200 };
+      requests.push(requestUrl);
+      return {
+        data: requestUrl.pathname === "/episodes" ? episodesPage : activeListingPage,
+        status: 200,
+      };
     },
   },
-};
-
-// Match Vega's mobile sandbox, where provider pages are loaded through the
-// sandboxed native fetch implementation rather than Axios.
-const originalFetch = global.fetch;
-global.fetch = async (url) => {
-  const requestUrl = new URL(String(url));
-  requests.push(requestUrl);
-  return {
-    ok: true, status: 200, statusText: "OK",
-    text: async () => requestUrl.pathname === "/episodes" ? episodesPage : activeListingPage,
-  };
 };
 
 (async () => {
@@ -210,13 +203,6 @@ global.fetch = async (url) => {
   // path so Desktop can use the canonical host directly instead of relying on
   // a cross-host redirect in its checked provider network bridge.
   const fallbackRequests = [];
-  global.fetch = async (url) => {
-    fallbackRequests.push(new URL(String(url)));
-    return {
-      ok: true, status: 200, statusText: "OK",
-      text: async () => listingPage,
-    };
-  };
   const fallbackContext = {
     cheerio,
     axios: {
@@ -224,7 +210,8 @@ global.fetch = async (url) => {
         if (url === "https://multimovies.wtf/") {
           return { data: "<html><body>No domain link</body></html>", status: 200 };
         }
-        return { data: "<html><body>Landing</body></html>", status: 200 };
+        fallbackRequests.push(new URL(String(url)));
+        return { data: listingPage, status: 200 };
       },
     },
   };
@@ -239,7 +226,6 @@ global.fetch = async (url) => {
     "MultiMovies must use the live canonical .bar host without a redirect");
   assert.equal(fallbackPosts[0].link, "https://m1.multimovies.bar/movie/sample-title");
 
-  global.fetch = originalFetch;
   console.log("MultiMovies catalog and Open Graph metadata regression tests passed.");
 })().catch((error) => {
   console.error(error);
