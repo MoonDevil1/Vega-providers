@@ -1,5 +1,6 @@
 import { Info, ProviderContext } from "../types";
 import { channelId, channelLink, channels, findChannel } from "./channels";
+import { channelImage } from "./images";
 
 export async function getMeta({ link, providerContext, signal }: {
   link: string; providerContext: ProviderContext; signal?: AbortSignal;
@@ -12,10 +13,12 @@ export async function getMeta({ link, providerContext, signal }: {
   const ordered = [channel, ...allChannels.filter((item) => item.id !== channel.id)];
   const directLinks = ordered.map((item) => ({
     title: item.title, link: channelLink(item.id), type: "series" as const,
-    image: item.image, description: [item.category, item.language, item.tvgId].filter(Boolean).join(" • "),
+    image: channelImage(item.image), description: [item.category, item.language, item.tvgId].filter(Boolean).join(" • "),
   }));
   return {
-    title: channel.title, image: channel.image, poster: channel.image,
+    title: channel.title,
+    image: channelImage(channel.image, "backdrop"),
+    poster: channelImage(channel.image, "poster"),
     synopsis: [channel.category, channel.language, channel.tvgId].filter(Boolean).join(" • ") || "Live TV channel",
     imdbId: "", type: "series", tags: Array.from(new Set(["Live TV", ...channel.tags])),
     linkList: [{ title: "All Channels", directLinks }],
