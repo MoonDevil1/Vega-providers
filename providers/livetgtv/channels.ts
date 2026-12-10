@@ -1,9 +1,8 @@
 import { ProviderContext } from "../types";
 
-export const apiBase = "https://livetgtv.lovable.app/api/public";
-export const channelsUrl = apiBase + "/channels";
+export const playlistUrl = "https://tghub.lindahicks827.workers.dev/";
 const linkPrefix = "livetgtv://channel/";
-const CACHE_MS = 5 * 60 * 1000;
+const CACHE_MS = 45 * 1000;
 
 export interface Channel {
   id: string;
@@ -13,136 +12,123 @@ export interface Channel {
   image: string;
   tags: string[];
   status: string;
-  sport?: string;
-  tournament?: string;
-  startTime?: string | null;
+  url: string;
+  tvgId: string;
 }
 
-type ChannelCache = {
-  time: number;
-  items: Channel[];
-  categories: string[];
-  languages: string[];
-};
+type ChannelCache = { time: number; items: Channel[]; categories: string[]; languages: string[] };
 const cache = new WeakMap<ProviderContext, ChannelCache>();
 const pending = new WeakMap<ProviderContext, Promise<ChannelCache>>();
 
-function parseJson(value: unknown): any {
-  if (typeof value !== "string") return value;
-  try { return JSON.parse(value); } catch { return undefined; }
+function attrs(value: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  const re = /([\w-]+)=(?:"([^"]*)"|'([^']*)'|([^\s,]*))/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(value))) result[match[1].toLowerCase()] = match[2] ?? match[3] ?? match[4] ?? "";
+  return result;
 }
 
-function safeImage(value: unknown): string {
-  const raw = String(value || "").trim();
-  try {
-    const url = new URL(raw, "https://livetgtv.lovable.app/");
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
-  } catch { return ""; }
+function clean(value: unknown): string {
+  return String(value || "").trim();
 }
 
 function normalize(value: string): string {
-  return String(value || "").trim().toLowerCase().replace(/\\s+/g, " ");
+  return clean(value).toLowerCase().replace(/\s+/g, " ");
 }
 
-function normalizeChannel(item: any): Channel | undefined {
-  const id = String(item?.id || "").trim();
-  const title = String(item?.name || "").trim();
-  if (!id || !title) return undefined;
-  const category = String(item?.category || "Other").trim();
-  const language = String(item?.language || "").trim();
-  const tags = Array.isArray(item?.tags)
-    ? item.tags.map((tag: unknown) => String(tag || "").trim()).filter(Boolean)
-    : [];
-  return {
-    id, title, category, language, image: safeImage(item?.logo),
-    tags: Array.from(new Set([category, language, ...tags].filter(Boolean))),
-    status: String(item?.status || "LIVE").toUpperCase(),
-    ...(item?.sport ? { sport: String(item.sport) } : {}),
-    ...(item?.tournament ? { tournament: String(item.tournament) } : {}),
-    ...(item?.startTime ? { startTime: String(item.startTime) } : {}),
-  };
-}
-
-async function load(providerContext: ProviderContext, signal?: AbortSignal): Promise<ChannelCache> {
-  const cached = cache.get(providerContext);
-  if (cached && Date.now() - cached.time < CACHE_MS) return cached;
-  const inFlight = pending.get(providerContext);
-  if (inFlight) return inFlight;
-
-  const request = (async () => {
-    const response = await providerContext.axios.get(channelsUrl, {
-      headers: { ...providerContext.commonHeaders, Accept: "application/json" },
-      responseType: "json",
-      timeout: 20000,
-      ...(signal ? { signal } : {}),
-    });
-    const data = parseJson(response.data);
-    if (!data || !Array.isArray(data.channels)) {
-      throw new Error("LiveTGTV: website channel catalogue is unavailable");
+export function parsePlaylist(text: string, baseUrl = playlistUrl): Channel[] {
+  const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/);
+  const items: Channel[] = [];
+  let pending: { title: string; attrs: Record<string, string> } | undefined;
+  let group = "";
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith("#EXTINF:")) {
+      const comma = line.indexOf(",");
+      const header = comma >= 0 ? line.slice(8, comma) : line.slice(8);
+      const values = attrs(header);
+      const title = clean(comma >= 0 ? line.slice(comma + 1) : values["tvg-name"]);
+      pending = { title: title || clean(values["tvg-name"]) || clean(values["tvg-id"]) || "Channel " + (items.length + 1), attrs: values };
+      group = clean(values["group-title"]) || "Other";
+    } else if (line.startsWith("#EXTGRP:")) {
+      group = clean(line.slice(8)) || group;
+    } else if (!line.startsWith("#") && pending) {
+      try {
+        const url = new URL(line, baseUrl);
+        if (url.protocol === "http:" || url.protocol === "https:") {
+          const a = pending.attrs;
+          const title = pending.title;
+          const tvgId = clean(a["tvg-id"]);
+          const language = clean(a["tvg-language"] || a["language"]);
+          const category = group || "Other";
+          const imageRaw = clean(a["tvg-logo"] || a["logo"]);
+          let image = "";
+          try { const logo = new URL(imageRaw, baseUrl); if (logo.protocol === "http:" || logo.protocol === "https:") image = logo.href; } catch { /* No logo supplied. */ }
+          const id = String(items.length) + ":" + tvgId;
+          items.push({ id, title, category, language, image, tags: Array.from(new Set([category, language].filter(Boolean))), status: "LIVE", url: url.href, tvgId });
+        }
+      } catch { /* Ignore malformed stream URLs. */ }
+      pending = undefined;
     }
-    const items = data.channels.map(normalizeChannel).filter(Boolean) as Channel[];
-    const categories = Array.isArray(data.categories)
-      ? data.categories.map((value: unknown) => String(value || "").trim()).filter(Boolean)
-      : Array.from(new Set(items.map((item) => item.category))).sort();
-    const languages = Array.isArray(data.languages)
-      ? data.languages.map((value: unknown) => String(value || "").trim()).filter(Boolean)
-      : Array.from(new Set(items.map((item) => item.language).filter(Boolean))).sort();
+  }
+  return items;
+}
+
+async function load(context: ProviderContext, signal?: AbortSignal): Promise<ChannelCache> {
+  const cached = cache.get(context);
+  if (cached && Date.now() - cached.time < CACHE_MS) return cached;
+  const inFlight = pending.get(context);
+  if (inFlight) return inFlight;
+  const request = (async () => {
+    const response = await context.axios.get(playlistUrl, {
+      headers: { ...context.commonHeaders, Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*" },
+      responseType: "text", timeout: 25000, ...(signal ? { signal } : {}),
+    });
+    const text = typeof response.data === "string" ? response.data : String(response.data ?? "");
+    if (!text.trim().startsWith("#EXTM3U")) throw new Error("LiveTGTV: TG Hub did not return a valid M3U playlist");
+    const items = parsePlaylist(text);
+    if (!items.length) throw new Error("LiveTGTV: TG Hub playlist contains no valid channels");
+    const categories = Array.from(new Set(items.map((item) => item.category))).sort();
+    const languages = Array.from(new Set(items.map((item) => item.language).filter(Boolean))).sort();
     const result = { time: Date.now(), items, categories, languages };
-    cache.set(providerContext, result);
+    cache.set(context, result);
     return result;
   })();
-
-  pending.set(providerContext, request);
-  try { return await request; }
-  finally { pending.delete(providerContext); }
+  pending.set(context, request);
+  try { return await request; } finally { pending.delete(context); }
 }
 
-export async function channels(providerContext: ProviderContext, signal?: AbortSignal): Promise<Channel[]> {
-  return (await load(providerContext, signal)).items;
+export async function channels(context: ProviderContext, signal?: AbortSignal): Promise<Channel[]> {
+  return (await load(context, signal)).items;
 }
-
-export async function categories(providerContext?: ProviderContext, signal?: AbortSignal): Promise<string[]> {
-  if (!providerContext) return [];
-  return (await load(providerContext, signal)).categories;
+export async function categories(context?: ProviderContext, signal?: AbortSignal): Promise<string[]> {
+  return context ? (await load(context, signal)).categories : [];
 }
-
-export async function languages(providerContext?: ProviderContext, signal?: AbortSignal): Promise<string[]> {
-  if (!providerContext) return [];
-  return (await load(providerContext, signal)).languages;
+export async function languages(context?: ProviderContext, signal?: AbortSignal): Promise<string[]> {
+  return context ? (await load(context, signal)).languages : [];
 }
-
-export function channelLink(id: string): string {
-  return linkPrefix + encodeURIComponent(id);
-}
-
+export function channelLink(id: string): string { return linkPrefix + encodeURIComponent(id); }
 export function channelId(link: string): string {
-  const value = String(link || "");
-  if (!value.startsWith(linkPrefix)) throw new Error("LiveTGTV: invalid channel link");
-  try { return decodeURIComponent(value.slice(linkPrefix.length)); }
-  catch { return value.slice(linkPrefix.length); }
+  if (!String(link || "").startsWith(linkPrefix)) throw new Error("LiveTGTV: invalid channel link");
+  try { return decodeURIComponent(link.slice(linkPrefix.length)); } catch { return link.slice(linkPrefix.length); }
 }
-
-export async function findChannel(id: string, providerContext: ProviderContext, signal?: AbortSignal): Promise<Channel | undefined> {
-  return (await channels(providerContext, signal)).find((item) => item.id === id);
+export async function findChannel(id: string, context: ProviderContext, signal?: AbortSignal): Promise<Channel | undefined> {
+  return (await channels(context, signal)).find((item) => item.id === id);
 }
-
-export async function channelsByCategory(category: string, providerContext: ProviderContext, signal?: AbortSignal): Promise<Channel[]> {
+export async function channelsByCategory(category: string, context: ProviderContext, signal?: AbortSignal): Promise<Channel[]> {
   const value = normalize(category);
-  return (await channels(providerContext, signal)).filter((item) => normalize(item.category) === value);
+  return (await channels(context, signal)).filter((item) => normalize(item.category) === value);
 }
-
-export async function channelsByLanguage(language: string, providerContext: ProviderContext, signal?: AbortSignal): Promise<Channel[]> {
+export async function channelsByLanguage(language: string, context: ProviderContext, signal?: AbortSignal): Promise<Channel[]> {
   const value = normalize(language);
-  return (await channels(providerContext, signal)).filter((item) => normalize(item.language) === value);
+  return (await channels(context, signal)).filter((item) => normalize(item.language) === value);
 }
-
-export async function searchChannels(query: string, providerContext: ProviderContext, signal?: AbortSignal): Promise<Channel[]> {
+export async function searchChannels(query: string, context: ProviderContext, signal?: AbortSignal): Promise<Channel[]> {
   const value = normalize(query);
   if (!value) return [];
-  return (await channels(providerContext, signal)).filter((item) =>
-    normalize(item.title).includes(value) ||
-    normalize(item.category).includes(value) ||
-    normalize(item.language).includes(value) ||
-    item.tags.some((tag) => normalize(tag).includes(value))
-  );
+  return (await channels(context, signal)).filter((item) =>
+    normalize(item.title).includes(value) || normalize(item.tvgId).includes(value) ||
+    normalize(item.category).includes(value) || normalize(item.language).includes(value) ||
+    item.tags.some((tag) => normalize(tag).includes(value)));
 }
