@@ -81,7 +81,7 @@ function makeContext() {
   assert.equal(meta.title, "Star Sports Select 1 HD");
   assert.ok(meta.image.includes(encodeURIComponent("https://logos.example/star.png")));
   assert.ok(meta.poster.includes("&w=300&h=450&fit=contain"));
-  assert.equal(meta.linkList[0].directLinks.length, 4);
+  assert.equal(meta.linkList[0].directLinks.length, 5);
   assert.equal(meta.linkList[0].directLinks[0].link, posts[0].link);
 
   const streams = await getStream({ link: posts[0].link, type: "movie", providerContext: mock.context });
