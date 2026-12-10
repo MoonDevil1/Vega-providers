@@ -132,67 +132,18 @@ function normaliseContentLink(link: string): string {
 // =====================================================================
 //  getPosts (catalog / browse)
 // =====================================================================
-export async function getPosts({
-  filter,
-  page = 1,
-  signal,
-  providerValue,
-  providerContext,
-}: {
-  filter?: string;
-  page?: number;
-  signal?: AbortSignal;
-  providerValue?: string;
-  providerContext: ProviderContext;
-}): Promise<Post[]> {
-  const { axios, cheerio } = providerContext;
-
-  
-  const baseUrl = (await getBaseUrl("multi", axios, cheerio)).replace(/\/+$/, "");
-
-  const route = (filter || "featured").replace(/^\/+/, "").replace(/\/+$/, "");
-  const urlObject = new URL(`${baseUrl}/catalog`);
-
-  // These routes match the current MultiMovies site instead of mapping
-  // every catalog category to a generic genre query.
-  if (route === "latest-movies") {
-    urlObject.searchParams.set("type", "movie");
-    urlObject.searchParams.set("sort", "latest");
-  } else if (route === "latest-series") {
-    urlObject.searchParams.set("type", "tv");
-    urlObject.searchParams.set("sort", "latest");
-  } else if (route === "most-watched") {
-    urlObject.searchParams.set("sort", "views");
-  } else if (route === "top-rated") {
-    urlObject.searchParams.set("sort", "rating");
-  } else if (route === "featured") {
-    urlObject.searchParams.set("featured", "1");
-  } else if (route === "movies") {
-    urlObject.pathname = "/movies";
-  } else if (route === "series") {
-    urlObject.pathname = "/series";
-  } else if (route === "top-imdb-movies") {
-    urlObject.pathname = "/movies";
-    urlObject.searchParams.set("sort", "imdb");
-    urlObject.searchParams.set("top", "1");
-  } else if (route === "top-imdb-series") {
-    urlObject.pathname = "/series";
-    urlObject.searchParams.set("sort", "imdb");
-    urlObject.searchParams.set("top", "1");
-  } else if (route.startsWith("genre/")) {
-    urlObject.pathname = "/" + route;
-  } else if (route === "trending") {
-    urlObject.pathname = "/trending";
-  } else {
-    urlObject.pathname = "/" + route.replace(/^\/+/, "");
-  }
-  urlObject.searchParams.set("page", String(Math.max(1, page)));
-  const url = urlObject.href;
-  console.log(`[MultiMovies] Fetching: ${url}`);
-
+async function posts(
+  baseUrl: string,
+  url: string,
+  signal: AbortSignal | undefined,
+  headers: Record<string, string>,
+  cheerio: ProviderContext["cheerio"],
+  route: string,
+  urlObject: URL,
+): Promise<Post[]> {
   try {
     const res = await fetch(url, {
-      headers: { ...HEADERS, Referer: baseUrl },
+      headers: { ...headers, Referer: baseUrl },
       signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText} | URL ${url}`);
@@ -302,7 +253,7 @@ export async function getPosts({
     if (posts.length === 0) {
       const fallback = new URL(urlObject.href);
       try {
-        const retry = await fetch(fallback.href, { headers: { ...HEADERS, Referer: baseUrl }, signal });
+        const retry = await fetch(fallback.href, { headers: { ...headers, Referer: baseUrl }, signal });
         if (!retry.ok) throw new Error(`HTTP ${retry.status} ${retry.statusText}`);
         const $fallback = cheerio.load(await retry.text());
         $fallback("a[href*='/movie/'], a[href*='/series/']").each((_i: number, node: any) => {
@@ -324,6 +275,67 @@ export async function getPosts({
   } catch (error) {
     throwProviderError("MultiMovies", "posts", error);
   }
+}
+
+export async function getPosts({
+  filter,
+  page = 1,
+  signal,
+  providerValue,
+  providerContext,
+}: {
+  filter?: string;
+  page?: number;
+  signal?: AbortSignal;
+  providerValue?: string;
+  providerContext: ProviderContext;
+}): Promise<Post[]> {
+  const { axios, cheerio } = providerContext;
+
+  
+  const baseUrl = (await getBaseUrl("multi", axios, cheerio)).replace(/\/+$/, "");
+
+  const route = (filter || "featured").replace(/^\/+/, "").replace(/\/+$/, "");
+  const urlObject = new URL(`${baseUrl}/catalog`);
+
+  // These routes match the current MultiMovies site instead of mapping
+  // every catalog category to a generic genre query.
+  if (route === "latest-movies") {
+    urlObject.searchParams.set("type", "movie");
+    urlObject.searchParams.set("sort", "latest");
+  } else if (route === "latest-series") {
+    urlObject.searchParams.set("type", "tv");
+    urlObject.searchParams.set("sort", "latest");
+  } else if (route === "most-watched") {
+    urlObject.searchParams.set("sort", "views");
+  } else if (route === "top-rated") {
+    urlObject.searchParams.set("sort", "rating");
+  } else if (route === "featured") {
+    urlObject.searchParams.set("featured", "1");
+  } else if (route === "movies") {
+    urlObject.pathname = "/movies";
+  } else if (route === "series") {
+    urlObject.pathname = "/series";
+  } else if (route === "top-imdb-movies") {
+    urlObject.pathname = "/movies";
+    urlObject.searchParams.set("sort", "imdb");
+    urlObject.searchParams.set("top", "1");
+  } else if (route === "top-imdb-series") {
+    urlObject.pathname = "/series";
+    urlObject.searchParams.set("sort", "imdb");
+    urlObject.searchParams.set("top", "1");
+  } else if (route.startsWith("genre/")) {
+    urlObject.pathname = "/" + route;
+  } else if (route === "trending") {
+    urlObject.pathname = "/trending";
+  } else {
+    urlObject.pathname = "/" + route.replace(/^\/+/, "");
+  }
+  urlObject.searchParams.set("page", String(Math.max(1, page)));
+  const url = urlObject.href;
+  console.log(`[MultiMovies] Fetching: ${url}`);
+
+  return posts(baseUrl, url, signal, HEADERS, cheerio, route, urlObject);
 }
 
 // =====================================================================
