@@ -258,10 +258,12 @@ export function parsePlaylist(text: string, baseUrl = playlistUrl): Channel[] {
         const category = pending.group || "Other";
         const imageRaw = clean(attrs["tvg-logo"] || attrs.logo);
         let image = "";
-        try {
-          const logo = new URL(imageRaw, baseUrl);
-          if (logo.protocol === "http:" || logo.protocol === "https:") image = logo.href;
-        } catch { /* No logo supplied. */ }
+        if (imageRaw) {
+          try {
+            const logo = new URL(imageRaw, baseUrl);
+            if (logo.protocol === "http:" || logo.protocol === "https:") image = logo.href;
+          } catch { /* No valid logo supplied. */ }
+        }
         const stableTitle = encodeURIComponent(normalize(title));
         const id = encodeURIComponent(tvgId) + ":" + stableTitle;
         const drm = getDrm(pending.properties);
