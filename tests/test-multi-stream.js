@@ -657,6 +657,42 @@ async function main() {
     packedPlayer("/stream/test-token/server/1796965275/19672462/master.m3u8", earnVidsHls2),
   );
 
+
+  const combinedEvidHtml =
+    '<ul><li class="server-item active" data-link="' + streamHgUrl +
+    '"><div class="server-name">STREAMHG</div></li>' +
+    '<li class="server-item" data-link="' + earnVidsUrl +
+    '"><div class="server-name">EARNVIDS</div></li></ul>';
+  const combinedContext = {
+    axios: {
+      async get(url) {
+        if (url === currentEpisodeUrl) return { data: currentWatchHtml, status: 200, headers: {} };
+        if (url === currentEmbedUrl) return { data: currentEmbedHtml, status: 200, headers: {} };
+        if (url === currentEvidUrl) return { data: combinedEvidHtml, status: 200, headers: {} };
+        if (url === streamHgUrl) return {
+          data: packedPlayer("/stream/test-token/server/1796965267/43702596/master.m3u8", streamHgHls2),
+          status: 200, headers: {},
+        };
+        if (url === earnVidsUrl) return {
+          data: packedPlayer("/stream/test-token/server/1796965275/19672462/master.m3u8", earnVidsHls2),
+          status: 200, headers: {},
+        };
+        throw new Error("Unexpected combined Theneozen test URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const combinedStreams = await getStream({
+    link: currentEpisodeUrl,
+    type: "tv",
+    signal: new AbortController().signal,
+    providerContext: combinedContext,
+  });
+  assert.ok(combinedStreams.some((item) => item.link === streamHgHls4),
+    "GD Mirror should retain STREAMHG when another packed mirror is also listed");
+  assert.ok(combinedStreams.some((item) => item.link === earnVidsHls4),
+    "GD Mirror should retain EARNVIDS as an alternate when STREAMHG also resolves");
+
   console.log("MultiMovies playable-media-only regression tests passed");
 }
 
