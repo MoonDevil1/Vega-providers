@@ -7,7 +7,7 @@ const { getStream } = require("../dist/livetgtv/stream.js");
 const clearKeyId = "0123456789abcdef0123456789abcdef";
 const clearKey = "abcdef0123456789abcdef0123456789";
 const playlist = `#EXTM3U
-#EXTINF:-1 tvg-id="star.select1" tvg-name="Star Sports Select 1 HD" tvg-logo="https://logos.example/star.png" group-title="Sports" tvg-language="Hindi",Star Sports Select 1 HD
+#EXTINF:-1 tvg-id="star.select1" tvg-name="Star Sports Select 1 HD" tvg-logo="https://logos.example/star.png" group-title="Sports" tvg-language="Hindi" quality="1080p",Star Sports Select 1 HD
 #EXTVLCOPT:http-user-agent=TestPlayer/1.0
 #EXTVLCOPT:http-referrer=https://provider.example/watch
 https://cdn.example/live/star/index.m3u8?token=abc
@@ -49,9 +49,11 @@ function makeContext() {
   assert.equal(parsed[0].title, "Star Sports Select 1 HD");
   assert.equal(parsed[0].image, "https://logos.example/star.png");
   assert.equal(parsed[0].category, "Sports");
+  assert.equal(parsed[0].quality, "High");
   assert.equal(parsed[0].headers["User-Agent"], "TestPlayer/1.0");
   assert.equal(parsed[0].headers.Referer, "https://provider.example/watch");
   assert.equal(parsed[1].headers.Cookie, "session=abc");
+  assert.equal(parsed[1].quality, undefined, "channels without explicit 720p/1080p metadata should not be marked High");
   assert.equal(parsed[1].headers.Origin, "https://provider.example");
   assert.equal(parsed[2].headers["User-Agent"], "Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36");
   assert.equal(parsed[2].headers.Referer, "https://provider.example/watch");
@@ -90,6 +92,7 @@ function makeContext() {
   assert.equal(streams.length, 2, "duplicate channel records should remain selectable as alternative sources");
   assert.equal(streams[0].link, "https://cdn.example/live/star/index.m3u8?token=abc");
   assert.equal(streams[0].type, "m3u8");
+  assert.equal(streams[0].quality, "High");
   assert.equal(streams[0].server, "TG Hub • Sports • 1");
   assert.equal(streams[0].headers["User-Agent"], "TestPlayer/1.0");
   assert.equal(streams[0].headers.Referer, "https://provider.example/watch");
