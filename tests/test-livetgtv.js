@@ -47,7 +47,7 @@ function makeContext() {
   const parsed = parsePlaylist(playlist);
   assert.equal(parsed.length, 6);
   assert.equal(parsed[0].title, "Star Sports Select 1 HD");
-  assert.equal(parsed[0].image, playlistUrl, "an absent relative logo resolves to the playlist base URL");
+  assert.equal(parsed[0].image, "", "a missing channel logo must remain empty, not resolve to the playlist URL");
   assert.equal(parsed[4].image, "https://logos.example/star.png",
     "a later duplicate may be the first playlist entry that supplies a logo");
   assert.equal(parsed[0].category, "Sports");
