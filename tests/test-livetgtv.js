@@ -71,7 +71,7 @@ function makeContext() {
   assert.equal(preloadA.calls.length, 1, "catalog should fetch the playlist once");
   const cachedPosts = await getPosts({ filter: "all", page: 1, providerContext: preloadB.context });
   assert.equal(preloadB.calls.length, 0, "isolated shelf execution should reuse the shared home cache");
-  assert.ok(cachedPosts[0].image.includes("https://logos.example/star.png"),
+  assert.ok(cachedPosts[0].image.includes(encodeURIComponent("https://logos.example/star.png")),
     "home post should use artwork from the later duplicate playlist record");
 
   global.providerGlobal = {};
