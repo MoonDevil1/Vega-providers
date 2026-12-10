@@ -1,5 +1,7 @@
 import { Catalog, ProviderContext } from "../types";
-import { categories, languages } from "./channels";
+import { categories, languages, parsePlaylist, playlistUrl } from "./channels";
+
+export { parsePlaylist, playlistUrl };
 
 type CatalogParams = { signal?: AbortSignal; providerContext?: ProviderContext };
 
