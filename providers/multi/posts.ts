@@ -191,13 +191,12 @@ export async function getPosts({
   console.log(`[MultiMovies] Fetching: ${url}`);
 
   try {
-    const res = await axios.get(url, {
+    const res = await fetch(url, {
       headers: { ...HEADERS, Referer: baseUrl },
       signal,
-      timeout: 15000,
-      maxRedirects: 5,
     });
-    const $ = cheerio.load(res.data);
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText} | URL ${url}`);
+    const $ = cheerio.load(await res.text());
     const posts: Post[] = [];
     
     // The /episodes listing uses .episode-preview anchors instead of poster cards.
@@ -359,13 +358,12 @@ export async function getSearchPosts({
   console.log(`[MultiMovies] Searching: ${url}`);
 
   try {
-    const res = await axios.get(url, {
+    const res = await fetch(url, {
       headers: { ...HEADERS, Referer: baseUrl },
       signal,
-      timeout: 15000,
-      maxRedirects: 5,
     });
-    const $ = cheerio.load(res.data);
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText} | URL ${url}`);
+    const $ = cheerio.load(await res.text());
     const posts: Post[] = [];
 
     // ── Primary: poster-card ──
