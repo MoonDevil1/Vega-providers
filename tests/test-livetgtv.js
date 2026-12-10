@@ -1,9 +1,8 @@
 const assert = require("node:assert/strict");
-const { parsePlaylist, playlistUrl } = require("../dist/livetgtv/channels");
-const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts");
-const { getMeta } = require("../dist/livetgtv/meta");
-const { getStream } = require("../dist/livetgtv/stream");
-const { catalog, genres } = require("../dist/livetgtv/catalog");
+const { parsePlaylist, playlistUrl, catalog, genres } = require("../dist/livetgtv/catalog.js");
+const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts.js");
+const { getMeta } = require("../dist/livetgtv/meta.js");
+const { getStream } = require("../dist/livetgtv/stream.js");
 
 const playlist = `#EXTM3U
 #EXTINF:-1 tvg-id="star.select1" tvg-name="Star Sports Select 1 HD" tvg-logo="https://logos.example/star.png" group-title="Sports" tvg-language="Hindi",Star Sports Select 1 HD
