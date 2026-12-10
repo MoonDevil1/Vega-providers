@@ -22,8 +22,42 @@ export interface Channel {
 }
 
 type ChannelCache = { time: number; items: Channel[]; categories: string[]; languages: string[] };
+export type HomeChannel = Pick<Channel, "id" | "title" | "category" | "language" | "image" | "tvgId">;
+type SharedHomeCache = { time: number; items: HomeChannel[] };
+type SharedProviderState = { __livetgtvHomePostsCacheV1?: SharedHomeCache };
+declare const providerGlobal: SharedProviderState | undefined;
+const HOME_CACHE_KEY = "__livetgtvHomePostsCacheV1";
 const cache = new WeakMap<ProviderContext, ChannelCache>();
 const pending = new WeakMap<ProviderContext, Promise<ChannelCache>>();
+
+function sharedState(): SharedProviderState {
+  return typeof providerGlobal !== "undefined" && providerGlobal
+    ? providerGlobal
+    : globalThis as SharedProviderState;
+}
+
+function saveSharedHomeChannels(result: ChannelCache): void {
+  const items: HomeChannel[] = result.items.map((item) => ({
+    id: item.id, title: item.title, category: item.category,
+    language: item.language, image: item.image, tvgId: item.tvgId,
+  }));
+  const snapshot = { time: result.time, items };
+  // Keep the shared provider state well below Vega Desktop's 1 MB state cap.
+  if (JSON.stringify(snapshot).length <= 750_000) {
+    sharedState()[HOME_CACHE_KEY] = snapshot;
+  }
+}
+
+export async function postChannels(context: ProviderContext, signal?: AbortSignal): Promise<HomeChannel[]> {
+  const local = cache.get(context);
+  if (local && Date.now() - local.time < CACHE_MS) return local.items;
+
+  const shared = sharedState()[HOME_CACHE_KEY];
+  if (shared && Date.now() - shared.time < CACHE_MS && Array.isArray(shared.items)) {
+    return shared.items;
+  }
+  return channels(context, signal);
+}
 
 function clean(value: unknown): string {
   return String(value ?? "").trim();
@@ -276,6 +310,7 @@ async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh
       languages: Array.from(new Set(items.map((item) => item.language).filter(Boolean))).sort(),
     };
     cache.set(context, result);
+    saveSharedHomeChannels(result);
     return result;
   })();
   if (!forceRefresh) pending.set(context, request);
