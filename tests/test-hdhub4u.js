@@ -1,0 +1,32 @@
+const assert=require("node:assert/strict");
+const {catalog,genres}=require("../dist/hdhub4u/catalog.js");
+const {getPosts,getSearchPosts}=require("../dist/hdhub4u/posts.js");
+const {getMeta}=require("../dist/hdhub4u/meta.js");
+const {getStream}=require("../dist/hdhub4u/stream.js");
+
+const id="cnc:SERIdWI0VTo6aHR0cHM6Ly9leGFtcGxlLmNvbS9tb3ZpZS8=";
+const metas=[{id,type:"other",name:"Example Movie",poster:"https://img.test/poster.jpg",posterShape:"poster",description:"Test synopsis",genres:["Action"],year:2026,imdbRating:"7.2"}];
+const calls=[];
+const manifest={name:"CNCVerse Bridge",catalogs:[{id:"cnc_HDHub4U_other",type:"other",name:"HDHub4U (other)",extra:[{name:"genre",options:["Latest","Bollywood","Hollywood","Hindi Dubbed","South Hindi Dubbed","Web Series","Adult"]},{name:"search"},{name:"skip"}]}]};
+const media=[{name:"HDHub4u 1080p",title:"1080p WEB-DL",url:"https://media.test/movie.mkv?token=abc",behaviorHints:{filename:"Example.Movie.1080p.mkv"}},{name:"external",externalUrl:"https://external.test/watch"}];
+const ctx={commonHeaders:{"User-Agent":"Vega test"},cheerio:{},openWebView:async()=>({data:"",cookies:"",cookieMap:{},userAgent:"",url:""}),axios:{get:async(url)=>{calls.push(url);if(url.endsWith("/manifest.json"))return{data:manifest};if(url.includes("/catalog/other/"))return{data:{metas}};if(url.includes("/meta/other/"))return{data:{meta:metas[0]}};if(url.includes("/stream/other/"))return{data:{streams:media}};throw new Error("Unexpected URL "+url);}}};
+(async()=>{
+  assert.deepEqual((await catalog({providerContext:ctx})).map(x=>x.title),["Latest","Bollywood","Hollywood","Hindi Dubbed","South Hindi Dubbed","Web Series","Adult"]);
+  assert.equal((await genres({providerContext:ctx})).length,7);
+  const posts=await getPosts({filter:"genre:Bollywood",page:1,providerContext:ctx});
+  assert.equal(posts[0].title,"Example Movie");
+  assert.equal(posts[0].image,"https://img.test/poster.jpg");
+  assert.equal(posts[0].link,id);
+  assert.equal((await getSearchPosts({searchQuery:"example",providerContext:ctx}))[0].title,"Example Movie");
+  const info=await getMeta({link:id,providerContext:ctx});
+  assert.equal(info.title,"Example Movie");
+  assert.equal(info.type,"movie");
+  const streams=await getStream({link:id,type:"movie",providerContext:ctx});
+  assert.equal(streams.length,1);
+  assert.equal(streams[0].type,"mp4");
+  assert.equal(streams[0].quality,"1080");
+  assert.ok(streams[0].link.includes("token=abc"));
+  assert.deepEqual(await getStream({link:id,type:"movie",providerContext:ctx,isDownload:true}),[]);
+  assert.ok(calls.some(url=>url.includes("/catalog/other/cnc_HDHub4U_other/genre=Bollywood.json")));
+  console.log("HDHub4u tests passed: manifest, category shelves, catalog, artwork, search, metadata, direct streams and download guard.");
+})().catch(error=>{console.error(error);process.exitCode=1;});
