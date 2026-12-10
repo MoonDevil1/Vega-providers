@@ -2,6 +2,15 @@ import { Post, ProviderContext } from "../types";
 import { Channel, channelLink, channels, channelsByCategory, channelsByLanguage, searchChannels } from "./channels";
 import { channelImage } from "./images";
 
+function uniqueChannels(items: Channel[]): Channel[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
+
 function toPost(channel: Channel): Post {
   return {
     title: channel.title, link: channelLink(channel.id), image: channelImage(channel.image),
@@ -26,14 +35,15 @@ export async function getPosts({ filter, page = 1, providerContext, signal }: {
   const items = !selected ? await channels(providerContext, signal) :
     selected.kind === "language" ? await channelsByLanguage(selected.value, providerContext, signal) :
       await channelsByCategory(selected.value, providerContext, signal);
+  const unique = uniqueChannels(items);
   const offset = (Math.max(1, page) - 1) * 40;
-  return items.slice(offset, offset + 40).map(toPost);
+  return unique.slice(offset, offset + 40).map(toPost);
 }
 
 export async function getSearchPosts({ searchQuery, page = 1, providerContext, signal }: {
   searchQuery: string; page?: number; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<Post[]> {
-  const items = await searchChannels(searchQuery, providerContext, signal);
+  const items = uniqueChannels(await searchChannels(searchQuery, providerContext, signal));
   const offset = (Math.max(1, page) - 1) * 40;
   return items.slice(offset, offset + 40).map(toPost);
 }
