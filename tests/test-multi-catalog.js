@@ -73,10 +73,11 @@ const providerContext = {
 // sandboxed native fetch implementation rather than Axios.
 const originalFetch = global.fetch;
 global.fetch = async (url) => {
-  requests.push(new URL(String(url)));
+  const requestUrl = new URL(String(url));
+  requests.push(requestUrl);
   return {
     ok: true, status: 200, statusText: "OK",
-    text: async () => activeListingPage,
+    text: async () => requestUrl.pathname === "/episodes" ? episodesPage : activeListingPage,
   };
 };
 
