@@ -347,40 +347,38 @@ interface RawLink {
 }
 
 function extractLinks(unpacked: string, base: string): string[] {
-  const absolute: string[] = [];
-  const relative: string[] = [];
-  const seenA: Record<string, boolean> = {};
-  const seenR: Record<string, boolean> = {};
-
-  const kvRe = /"(?:hls\d|file|mp4)"\s*:\s*"([^"]+)"/g;
+  // Match the order used by the source JWPlayer config: hls4, hls3, hls2.
+  // The highest-priority source is often a relative /stream/... URL on the
+  // mirror host, while hls2 is an absolute CDN fallback.
+  const preferred: Array<{ rank: number; url: string }> = [];
+  const remaining: string[] = [];
+  const seen = new Set<string>();
+  const kvRe = /"(hls\d|file|mp4)"\s*:\s*"([^"]+)"/g;
   let m: RegExpExecArray | null;
   while ((m = kvRe.exec(unpacked)) !== null) {
-    const u = deEscape(m[1]);
-    if (!u) continue;
-    if (/^https?:\/\//i.test(u)) {
-      if (!seenA[u]) {
-        seenA[u] = true;
-        absolute.push(u);
-      }
-    } else {
-      const full = absUrl(base + "/", u);
-      if (full && !seenR[full]) {
-        seenR[full] = true;
-        relative.push(full);
-      }
-    }
+    const key = m[1];
+    const raw = deEscape(m[2]);
+    if (!raw) continue;
+    const url = /^https?:\/\//i.test(raw) ? raw : absUrl(base + "/", raw);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const variant = key.match(/^hls(\d+)$/);
+    const rank = variant ? 10 - Number(variant[1]) : key === "file" ? 20 : 21;
+    if (variant) preferred.push({ rank, url });
+    else remaining.push(url);
   }
 
   const rawRe = /https?:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/g;
   while ((m = rawRe.exec(unpacked)) !== null) {
-    const u = deEscape(m[0]);
-    if (!seenA[u]) {
-      seenA[u] = true;
-      absolute.push(u);
+    const url = deEscape(m[0]);
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      remaining.push(url);
     }
   }
 
-  return absolute.concat(relative);
+  preferred.sort((a, b) => a.rank - b.rank);
+  return preferred.map((item) => item.url).concat(remaining);
 }
 
 async function resolveXvidStyle(
@@ -589,6 +587,25 @@ async function resolveEmbedMedia(
     }
   }
   return merged;
+}
+
+
+/* Resolve one already-selected packed XVID mirror directly. This skips the
+ * legacy FinalID/file API request because Theneozen already supplied the
+ * mirror URL and filecode. */
+export async function iqstMirrorExtractor(
+  link: string,
+  signal: AbortSignal,
+  axios: any,
+  headers: Record<string, string>,
+): Promise<Stream[]> {
+  try {
+    const mergedHeaders = Object.assign({}, buildHeaders(), headers || {});
+    return await resolveEmbedMedia(link, axios, mergedHeaders, signal);
+  } catch (error: any) {
+    console.warn("[iqst] direct mirror resolution failed: " + (error?.message || error));
+    return [];
+  }
 }
 
 export async function iqstExtractor(

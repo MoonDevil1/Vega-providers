@@ -1,7 +1,7 @@
 // Rebuild marker: regenerate the published Desktop bundle from this source.
 
 import { Stream, ProviderContext } from "../types";
-import { iqstExtractor } from "../extractors/iqst";
+import { iqstExtractor, iqstMirrorExtractor } from "../extractors/iqst";
 import { vidboltExtractor } from "../extractors/vidbolt";
 import { cineverseExtractor } from "../extractors/cineverse";
 
@@ -28,7 +28,7 @@ const FILMU_RE     = /embed\.filmu\.in\//i;
 const TIMEOUTS: Record<string, number> = {
   Cineverse: 22000,
   IQST: 22000,
-  "GD mirror": 22000,
+  "GD mirror": 45000,
   VIDOUT: 10000,
   Filmu: 12000,
   VidBolt: 12000,
@@ -535,13 +535,18 @@ async function resolveTheNeozen(
 
       // Keep other advertised mirrors as safe fallbacks when they expose
       // ordinary, non-DRM media URLs that Vega can play natively.
-      const fallback = await resolvePublicEmbed(mirror.url, signal, ctx);
+      let mirrorHost = "";
+      try { mirrorHost = new URL(mirror.url).hostname.toLowerCase(); } catch {}
+      const isPackedXvid = /^(?:www\.)?(?:hanerix\.com|morencius\.com|vibuxer\.com|n1mwq\.org)$/i.test(mirrorHost);
+      const fallback = isPackedXvid
+        ? await iqstMirrorExtractor(mirror.url, signal, ctx.axios, headers)
+        : await resolvePublicEmbed(mirror.url, signal, ctx);
       for (const stream of fallback) {
         if (!streams.some((existing) => existing.link === stream.link)) {
           streams.push({ ...stream, server: mirror.name + " / " + stream.server });
         }
       }
-      if (streams.length) break;
+      if (streams.length && !isPackedXvid) break;
     } catch (error: any) {
       console.warn("[stream] Theneozen mirror failed:", mirror.name, error?.message || error);
     }

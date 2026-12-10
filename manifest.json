@@ -2,7 +2,7 @@
   {
     "display_name": "MultiMovies",
     "value": "multi",
-    "version": "1.6.37",
+    "version": "1.6.38",
     "icon": "https://m1.multimovies.bar/assets/img/logo.png",
     "type": "global",
     "hasSettings": true,

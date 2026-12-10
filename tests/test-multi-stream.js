@@ -591,6 +591,108 @@ async function main() {
   "Theneozen GD Mirror must resolve Vidara's filecode API into a native HLS stream");
   assert.ok(theneozenApiPayload, "Theneozen playback API must be called for the active Vidara mirror");
 
+
+  // Current MultiMovies Panchayat GD Mirror exposes STREAMHG and EARNVIDS.
+  // Both pages use a packed JWPlayer config with hls4 (relative) preferred
+  // over hls2 (absolute CDN fallback).
+  const currentEpisodeUrl = "https://m1.multimovies.bar/series/panchayat-5749/season/1/episode/1";
+  const currentEmbedUrl = "https://streams.theneozen.com/embed/tv/101352/1/1?key=fixture";
+  const currentEvidUrl = "https://pro.theneozen.com/evid/mkcqi96";
+  const streamHgUrl = "https://hanerix.com/e/l41h3n4ksi4n";
+  const earnVidsUrl = "https://morencius.com/v/ikhgqnvo3g46";
+  const streamHgHls4 = "https://hanerix.com/stream/test-token/server/1796965267/43702596/master.m3u8";
+  const streamHgHls2 = "https://cdn.example.test/streamhg/master.m3u8?token=fixture";
+  const earnVidsHls4 = "https://morencius.com/stream/test-token/server/1796965275/19672462/master.m3u8";
+  const earnVidsHls2 = "https://cdn.example.test/earnvids/master.m3u8?token=fixture";
+  const packedPlayer = (hls4, hls2) => {
+    const payload = 'var links={"hls4":"' + hls4 + '","hls2":"' + hls2 + '"};';
+    return "eval(function(p,a,c,k,e,d){return p}('" + payload +
+      "',36,0,''.split('|'),0,{}))";
+  };
+  const currentWatchHtml = '<script>const watchConfig = ' + JSON.stringify({
+    initialServers: [{
+      id: "gd",
+      name: "GD mirror",
+      type: "iframe",
+      url: currentEmbedUrl,
+      quality: "HD",
+    }],
+  }) + ';</script>';
+  const currentEmbedHtml = '<a class="active" data-link="' + currentEvidUrl + '">Episode</a>';
+  const runCurrentMirrorFixture = async (mirrorUrl, mirrorName, hls4, hls2, packed) => {
+    const evidHtml = '<ul><li class="server-item active" data-link="' + mirrorUrl +
+      '"><div class="server-name">' + mirrorName + '</div></li></ul>';
+    const ctx = {
+      axios: {
+        async get(url) {
+          if (url === currentEpisodeUrl) return { data: currentWatchHtml, status: 200, headers: {} };
+          if (url === currentEmbedUrl) return { data: currentEmbedHtml, status: 200, headers: {} };
+          if (url === currentEvidUrl) return { data: evidHtml, status: 200, headers: {} };
+          if (url === mirrorUrl) return { data: packed, status: 200, headers: {} };
+          throw new Error("Unexpected current Theneozen test URL: " + url);
+        },
+      },
+      cheerio: null,
+    };
+    const resolved = await getStream({
+      link: currentEpisodeUrl,
+      type: "tv",
+      signal: new AbortController().signal,
+      providerContext: ctx,
+    });
+    assert.ok(resolved.some((item) => item.link === hls4 && item.type === "m3u8"),
+      mirrorName + " must return the preferred relative hls4 playlist");
+    assert.ok(resolved.some((item) => item.link === hls2 && item.type === "m3u8"),
+      mirrorName + " must retain the hls2 CDN fallback");
+    assert.ok(resolved[0].server.toLowerCase().includes(mirrorName.toLowerCase()),
+      mirrorName + " should be labelled as the resolved inner server");
+    return resolved;
+  };
+  await runCurrentMirrorFixture(
+    streamHgUrl, "STREAMHG", streamHgHls4, streamHgHls2,
+    packedPlayer("/stream/test-token/server/1796965267/43702596/master.m3u8", streamHgHls2),
+  );
+  await runCurrentMirrorFixture(
+    earnVidsUrl, "EARNVIDS", earnVidsHls4, earnVidsHls2,
+    packedPlayer("/stream/test-token/server/1796965275/19672462/master.m3u8", earnVidsHls2),
+  );
+
+
+  const combinedEvidHtml =
+    '<ul><li class="server-item active" data-link="' + streamHgUrl +
+    '"><div class="server-name">STREAMHG</div></li>' +
+    '<li class="server-item" data-link="' + earnVidsUrl +
+    '"><div class="server-name">EARNVIDS</div></li></ul>';
+  const combinedContext = {
+    axios: {
+      async get(url) {
+        if (url === currentEpisodeUrl) return { data: currentWatchHtml, status: 200, headers: {} };
+        if (url === currentEmbedUrl) return { data: currentEmbedHtml, status: 200, headers: {} };
+        if (url === currentEvidUrl) return { data: combinedEvidHtml, status: 200, headers: {} };
+        if (url === streamHgUrl) return {
+          data: packedPlayer("/stream/test-token/server/1796965267/43702596/master.m3u8", streamHgHls2),
+          status: 200, headers: {},
+        };
+        if (url === earnVidsUrl) return {
+          data: packedPlayer("/stream/test-token/server/1796965275/19672462/master.m3u8", earnVidsHls2),
+          status: 200, headers: {},
+        };
+        throw new Error("Unexpected combined Theneozen test URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const combinedStreams = await getStream({
+    link: currentEpisodeUrl,
+    type: "tv",
+    signal: new AbortController().signal,
+    providerContext: combinedContext,
+  });
+  assert.ok(combinedStreams.some((item) => item.link === streamHgHls4),
+    "GD Mirror should retain STREAMHG when another packed mirror is also listed");
+  assert.ok(combinedStreams.some((item) => item.link === earnVidsHls4),
+    "GD Mirror should retain EARNVIDS as an alternate when STREAMHG also resolves");
+
   console.log("MultiMovies playable-media-only regression tests passed");
 }
 
