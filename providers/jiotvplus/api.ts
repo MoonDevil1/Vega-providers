@@ -156,19 +156,6 @@ function findJioCatalog(manifest: BridgeManifest): BridgeCatalog {
   return selected;
 }
 
-export async function getCatalogGenres(
-  ctx: ProviderContext,
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const { catalog } = await getBridgeManifest(ctx, signal);
-  const extra = Array.isArray(catalog.extra) ? catalog.extra : [];
-  const genre = extra.find((item) => String(item.name || "").toLowerCase() === "genre");
-  const values = Array.isArray(genre?.options)
-    ? genre.options.map((item) => String(item || "").trim()).filter(Boolean)
-    : [];
-  return values.length ? Array.from(new Set(values)) : FALLBACK_GENRES.slice();
-}
-
 export async function getCatalogMetas(
   ctx: ProviderContext,
   genre?: string,
@@ -225,6 +212,10 @@ export function isCncId(value: string): boolean {
   return typeof value === "string" && value.startsWith("cnc:");
 }
 
+/**
+ * CNCVerse encodes the CloudStream provider payload in the channel ID.
+ * Current JioTV Plus IDs decode to "JioTvPlus::[{\"nation\":\"News\", ...}]".
+ */
 export function decodeCncId(value: string): any[] {
   if (!isCncId(value)) return [];
   const encoded = value.slice(4).replace(/-/g, "+").replace(/_/g, "/");
@@ -243,17 +234,60 @@ export function decodeCncId(value: string): any[] {
       bytes.push((buffer >> bits) & 255);
     }
   }
-  let escaped = "";
-  for (const byte of bytes) escaped += "%" + byte.toString(16).padStart(2, "0");
   let decoded = "";
   try {
-    decoded = decodeURIComponent(escaped);
+    decoded = decodeURIComponent(bytes.map((byte) => "%" + byte.toString(16).padStart(2, "0")).join(""));
   } catch {
     decoded = bytes.map((byte) => String.fromCharCode(byte)).join("");
   }
+
+  // Strip the CloudStream provider namespace before parsing its JSON payload.
+  const arrayStart = decoded.indexOf("[");
+  const objectStart = decoded.indexOf("{");
+  const jsonStart = arrayStart >= 0 ? arrayStart : objectStart;
+  if (jsonStart >= 0) decoded = decoded.slice(jsonStart);
   const payload = parseJson(decoded);
   if (Array.isArray(payload)) return payload;
   return payload && typeof payload === "object" ? [payload] : [];
+}
+
+const CATEGORY_ALIASES: Record<string, string> = {
+  "business news": "Business",
+  "jio darshan": "Devotional",
+};
+
+export function getChannelCategory(meta: BridgeMeta): string {
+  const name = String(meta.name || "").trim();
+  if (/test\s*\d*/i.test(name)) return "Other";
+
+  const payload = decodeCncId(meta.id)[0] || {};
+  const raw = String(
+    payload.nation ||
+    payload.category ||
+    payload.genre ||
+    payload.categoryName ||
+    payload.channelCategory ||
+    "",
+  ).trim();
+  if (!raw) return "Other";
+  const normalized = raw.toLowerCase();
+  return CATEGORY_ALIASES[normalized] || raw.replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export async function getCatalogGenres(
+  ctx: ProviderContext,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const metas = await getCatalogMetas(ctx, undefined, signal);
+  const found = new Set(metas.map(getChannelCategory).filter((category) => category !== "Other"));
+  const ordered = FALLBACK_GENRES.filter((genre) => found.has(genre));
+  const extras = Array.from(found).filter((genre) => !ordered.includes(genre)).sort();
+  if (metas.some((meta) => getChannelCategory(meta) === "Other")) ordered.push("Other");
+  return [...ordered, ...extras];
+}
+
+export function getChannelCategoryFromId(value: string): string {
+  return getChannelCategory({ id: value });
 }
 
 export async function getMetaDetail(
