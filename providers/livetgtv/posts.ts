@@ -1,17 +1,18 @@
 import { Post, ProviderContext } from "../types";
-import { Channel, channelLink, channels, channelsByCategory, channelsByLanguage, searchChannels } from "./channels";
+import { HomeChannel, channelLink, postChannels } from "./channels";
 import { channelImage } from "./images";
 
-function uniqueChannels(items: Channel[]): Channel[] {
-  const seen = new Set<string>();
-  return items.filter((item) => {
-    if (seen.has(item.id)) return false;
-    seen.add(item.id);
-    return true;
-  });
+function uniqueChannels(items: HomeChannel[]): HomeChannel[] {
+  const unique = new Map<string, HomeChannel>();
+  for (const item of items) {
+    const existing = unique.get(item.id);
+    if (!existing) unique.set(item.id, item);
+    else if (!existing.image && item.image) unique.set(item.id, { ...existing, image: item.image });
+  }
+  return Array.from(unique.values());
 }
 
-function toPost(channel: Channel): Post {
+function toPost(channel: HomeChannel): Post {
   return {
     title: channel.title, link: channelLink(channel.id), image: channelImage(channel.image),
     aspectRatio: 4 / 3, tag: channel.category || channel.language || "Live TV", cornerTag: "LIVE",
@@ -32,9 +33,13 @@ export async function getPosts({ filter, page = 1, providerContext, signal }: {
   filter?: string; page?: number; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<Post[]> {
   const selected = filterValue(filter);
-  const items = !selected ? await channels(providerContext, signal) :
-    selected.kind === "language" ? await channelsByLanguage(selected.value, providerContext, signal) :
-      await channelsByCategory(selected.value, providerContext, signal);
+  let items = await postChannels(providerContext, signal);
+  if (selected) {
+    const value = String(selected.value).trim().toLowerCase().replace(/\s+/g, " ");
+    items = items.filter((item) =>
+      String(selected.kind === "language" ? item.language : item.category).trim().toLowerCase().replace(/\s+/g, " ") === value,
+    );
+  }
   const unique = uniqueChannels(items);
   const offset = (Math.max(1, page) - 1) * 40;
   return unique.slice(offset, offset + 40).map(toPost);
@@ -43,7 +48,11 @@ export async function getPosts({ filter, page = 1, providerContext, signal }: {
 export async function getSearchPosts({ searchQuery, page = 1, providerContext, signal }: {
   searchQuery: string; page?: number; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<Post[]> {
-  const items = uniqueChannels(await searchChannels(searchQuery, providerContext, signal));
+  const query = String(searchQuery || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const items = uniqueChannels((await postChannels(providerContext, signal)).filter((item) =>
+    [item.title, item.tvgId, item.category, item.language]
+      .some((value) => String(value || "").toLowerCase().includes(query)),
+  ));
   const offset = (Math.max(1, page) - 1) * 40;
   return items.slice(offset, offset + 40).map(toPost);
 }
