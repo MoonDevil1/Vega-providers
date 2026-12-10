@@ -24,5 +24,13 @@
     "type": "global",
     "hasSettings": true,
     "disabled": false
+  },
+  {
+    "display_name": "HDHub4u",
+    "value": "hdhub4u",
+    "version": "1.0.0",
+    "icon": "https://raw.githubusercontent.com/NivinCNC/CNCVerse-Bridge/main/logo.png",
+    "type": "global",
+    "disabled": false
   }
 ]
