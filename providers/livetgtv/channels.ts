@@ -50,6 +50,12 @@ function decodeHeaderPart(value: string): string {
   try { return decodeURIComponent(value.replace(/\+/g, "%20")); } catch { return value; }
 }
 
+function splitHeaderPairs(value: string): string[] {
+  // Do not split on every semicolon: User-Agent values commonly contain
+  // semicolons (for example, "Linux; Android 14; ...").
+  return value.split(/&|;(?=\s*[\w-]+\s*=)/);
+}
+
 function parseHeaderPayload(raw: string, headers: Record<string, string>): void {
   const value = clean(raw);
   if (!value) return;
@@ -64,7 +70,7 @@ function parseHeaderPayload(raw: string, headers: Record<string, string>): void 
       return;
     }
   } catch { /* Some M3U sources use URL-encoded header pairs instead of JSON. */ }
-  for (const pair of value.split(/[&;]/)) {
+  for (const pair of splitHeaderPairs(value)) {
     const index = pair.indexOf("=");
     if (index <= 0) continue;
     setHeader(headers, decodeHeaderPart(pair.slice(0, index)), decodeHeaderPart(pair.slice(index + 1)));
@@ -94,7 +100,29 @@ function parseVlcOption(raw: string, headers: Record<string, string>): void {
 
 function parseClearKey(value: string): Record<string, string> {
   const keys: Record<string, string> = {};
-  for (const pair of value.split(",")) {
+  const raw = clean(value);
+  if (!raw) return keys;
+  try {
+    const parsed = JSON.parse(raw);
+    const entries = Array.isArray(parsed?.keys) ? parsed.keys : [];
+    for (const entry of entries) {
+      if (entry?.kty !== "oct" || typeof entry.kid !== "string" || typeof entry.k !== "string") continue;
+      const kid = entry.kid.replace(/-/g, "+").replace(/_/g, "/");
+      const key = entry.k.replace(/-/g, "+").replace(/_/g, "/");
+      const decode = (input: string) => {
+        try {
+          const binary = typeof atob === "function" ? atob(input) : "";
+          return Array.from(binary).map((char) => char.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+        } catch { return ""; }
+      };
+      const idHex = /^[a-f\d]{32}$/i.test(entry.kid) ? entry.kid : decode(kid);
+      const keyHex = /^[a-f\d]{32}$/i.test(entry.k) ? entry.k : decode(key);
+      if (/^[a-f\d]{32}$/i.test(idHex) && /^[a-f\d]{32}$/i.test(keyHex)) {
+        keys[idHex.toLowerCase()] = keyHex.toLowerCase();
+      }
+    }
+  } catch { /* Kodi's common KID:KEY comma-separated form is handled below. */ }
+  for (const pair of raw.split(",")) {
     const match = pair.trim().match(/^([a-f\d]{32}):([a-f\d]{32})$/i);
     if (match) keys[match[1].toLowerCase()] = match[2].toLowerCase();
   }
