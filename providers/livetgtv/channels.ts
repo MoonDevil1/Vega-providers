@@ -12,6 +12,7 @@ export interface Channel {
   image: string;
   tags: string[];
   status: string;
+  quality?: string;
   url: string;
   tvgId: string;
   headers: Record<string, string>;
@@ -233,8 +234,13 @@ export function parsePlaylist(text: string, baseUrl = playlistUrl): Channel[] {
         const drm = getDrm(pending.properties);
         const hasAuth = Object.keys(pending.headers).some((key) => /^(cookie|authorization)$/i.test(key));
         const manifestType = clean(pending.properties["inputstream.adaptive.manifest_type"]).toLowerCase();
+        const qualityHint = [
+          title, attrs.quality, attrs.resolution, attrs["video-quality"], attrs["tvg-quality"],
+        ].map(clean).join(" ");
+        const quality = /(?:\\b(?:720p|1080p|720|1080)\\b|\\b(?:1280\\s*[x×]\\s*720|1920\\s*[x×]\\s*1080)\\b)/i.test(qualityHint)
+          ? "High" : undefined;
         items.push({
-          id, title, category, language, image,
+          id, title, category, language, image, ...(quality ? { quality } : {}),
           tags: Array.from(new Set([category, language].filter(Boolean))),
           status: "LIVE", url, tvgId, headers: { ...pending.headers },
           manifestType, ...(drm.drm ? { drm: drm.drm } : {}),
