@@ -353,22 +353,22 @@ function extractLinks(unpacked: string, base: string): string[] {
   const preferred: Array<{ rank: number; url: string }> = [];
   const remaining: string[] = [];
   const seen = new Set<string>();
-  const kvRe = /"(hls\\d|file|mp4)"\\s*:\\s*"([^"]+)"/g;
+  const kvRe = /"(hls\d|file|mp4)"\s*:\s*"([^"]+)"/g;
   let m: RegExpExecArray | null;
   while ((m = kvRe.exec(unpacked)) !== null) {
     const key = m[1];
     const raw = deEscape(m[2]);
     if (!raw) continue;
-    const url = /^https?:\\/\\//i.test(raw) ? raw : absUrl(base + "/", raw);
+    const url = /^https?:\/\//i.test(raw) ? raw : absUrl(base + "/", raw);
     if (!url || seen.has(url)) continue;
     seen.add(url);
-    const variant = key.match(/^hls(\\d+)$/);
+    const variant = key.match(/^hls(\d+)$/);
     const rank = variant ? 10 - Number(variant[1]) : key === "file" ? 20 : 21;
     if (variant) preferred.push({ rank, url });
     else remaining.push(url);
   }
 
-  const rawRe = /https?:\\/\\/[^"'\\s\\\\]+\\.m3u8[^"'\\s\\\\]*/g;
+  const rawRe = /https?:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/g;
   while ((m = rawRe.exec(unpacked)) !== null) {
     const url = deEscape(m[0]);
     if (url && !seen.has(url)) {
