@@ -7,7 +7,7 @@ const { getStream } = require("../dist/livetgtv/stream.js");
 const clearKeyId = "0123456789abcdef0123456789abcdef";
 const clearKey = "abcdef0123456789abcdef0123456789";
 const playlist = `#EXTM3U
-#EXTINF:-1 tvg-id="star.select1" tvg-name="Star Sports Select 1 HD" tvg-logo="https://logos.example/star.png" group-title="Sports" tvg-language="Hindi",Star Sports Select 1 HD
+#EXTINF:-1 tvg-id="star.select1" tvg-name="Star Sports Select 1 HD" group-title="Sports" tvg-language="Hindi",Star Sports Select 1 HD
 #EXTVLCOPT:http-user-agent=TestPlayer/1.0
 #EXTVLCOPT:http-referrer=https://provider.example/watch
 https://cdn.example/live/star/index.m3u8?token=abc
@@ -47,7 +47,9 @@ function makeContext() {
   const parsed = parsePlaylist(playlist);
   assert.equal(parsed.length, 6);
   assert.equal(parsed[0].title, "Star Sports Select 1 HD");
-  assert.equal(parsed[0].image, "https://logos.example/star.png");
+  assert.equal(parsed[0].image, "");
+  assert.equal(parsed[4].image, "https://logos.example/star.png",
+    "a later duplicate may be the first playlist entry that supplies a logo");
   assert.equal(parsed[0].category, "Sports");
   assert.equal(parsed[0].headers["User-Agent"], "TestPlayer/1.0");
   assert.equal(parsed[0].headers.Referer, "https://provider.example/watch");
@@ -59,6 +61,20 @@ function makeContext() {
   assert.deepEqual(parsed[3].drm, { type: "clearkey", clearKeys: { [clearKeyId]: clearKey } });
   assert.equal(parsed[5].requiresAuthorization, true);
 
+  // Vega Desktop runs catalog and each home shelf in separate isolated
+  // provider executions; their providerGlobal state is shared between calls.
+  global.providerGlobal = {};
+  const preloadA = makeContext();
+  const preloadB = makeContext();
+  const loadedCatalog = await catalog({ providerContext: preloadA.context });
+  assert.ok(loadedCatalog.length > 1);
+  assert.equal(preloadA.calls.length, 1, "catalog should fetch the playlist once");
+  const cachedPosts = await getPosts({ filter: "all", page: 1, providerContext: preloadB.context });
+  assert.equal(preloadB.calls.length, 0, "isolated shelf execution should reuse the shared home cache");
+  assert.ok(cachedPosts[0].image.includes("https://logos.example/star.png"),
+    "home post should use artwork from the later duplicate playlist record");
+
+  global.providerGlobal = {};
   const mock = makeContext();
   const posts = await getPosts({ filter: "all", page: 1, providerContext: mock.context });
   assert.equal(posts.length, 5, "duplicate playlist records should produce one channel tile");
