@@ -41,7 +41,7 @@ function setHeader(headers: Record<string, string>, name: string, value: string)
   };
   const key = aliases[rawName.toLowerCase()] || rawName;
   const content = clean(value);
-  if (!key || /[\r\n]/.test(key) || /[\r\n]/.test(content)) return;
+  if (!key || !content || /[\r\n]/.test(key) || /[\r\n]/.test(content)) return;
   const existing = Object.keys(headers).find((item) => item.toLowerCase() === key.toLowerCase());
   headers[existing || key] = content;
 }
