@@ -1,6 +1,6 @@
 # Vega Providers
 
-Community providers for Vega: MultiMovies, LiveTGTV and Jio TV Plus. This repository does not modify Vega App, Vega Desktop, or their players.
+Community providers for Vega: MultiMovies, LiveTGTV, Jio TV Plus and HDHub4u. This repository does not modify Vega App, Vega Desktop, or their players.
 
 ## Providers
 
@@ -10,12 +10,13 @@ Community providers for Vega: MultiMovies, LiveTGTV and Jio TV Plus. This reposi
 - Resolve supported source servers into playable media streams and preserve available quality, subtitle, and playback metadata.
 
 ### LiveTGTV
-- Uses the public extended M3U playlist as its full channel catalogue and fallback source list.
-- Enriches channel artwork from LiveTGTV's public channel index, including its own live-event image endpoints and relative logo paths.
-- Groups same-name M3U records into one tile and retains unique provider URLs as alternate servers.
-- Uses one All Channels home row in Vega Desktop and exposes the named channel list in the in-player episode sidebar for channel switching.
-- Resolves current signed stream URLs and ClearKey data from LiveTGTV's per-channel API immediately before playback.
-- Falls back to freshly loaded M3U servers and their headers/cookies when the official resolver has no source for a channel.
+- Uses the live TG Hub extended M3U playlist as the authoritative channel catalogue, categories, logos, and stream-source list.
+- Builds home shelves from every playlist `group-title` and supports channel search and player-side channel switching.
+- Keeps one channel tile per stable channel ID/title while preserving duplicate playlist entries as alternative playback servers.
+- Refreshes the playlist immediately before playback so signed stream URLs and short-lived cookies are not reused from the catalogue cache.
+- Parses M3U `EXTHTTP`, `EXTVLCOPT`, `KODIPROP`, and URL-pipe headers, preserving semicolons inside User-Agent values.
+- Maps HLS/DASH manifest types and supported ClearKey metadata into Vega stream objects.
+- Normalizes remote channel logos for Vega Desktop and exposes the channel list in the in-player episode selector.
 
 ### Jio TV Plus
 - Uses the CNCVerse Bridge Jio TV Plus Stremio-compatible TV catalogue rather than a local M3U or a hardcoded channel list.
@@ -35,7 +36,7 @@ Community providers for Vega: MultiMovies, LiveTGTV and Jio TV Plus. This reposi
 ## Development
 Provider source code is in providers/; generated Vega bundles are in dist/. Do not edit generated bundles manually. The GitHub Actions build regenerates them from TypeScript source.
 
-Run `npm ci`, `npm run build`, and `npm test` to build and validate the provider bundles. The deterministic Jio TV Plus suite covers CNCVerse manifest loading, category shelves, search, artwork, player-side channel switching, playback URL/header/DRM mapping, and profile settings.
+Run `npm ci`, `npm run build`, and `npm test` to build and validate the provider bundles. The deterministic LiveTGTV suite covers playlist parsing, semicolon-safe headers, ClearKey metadata, duplicate channel grouping, alternative stream selection, artwork, categories, search, and playback refresh. The Jio TV Plus suite covers CNCVerse manifest loading, category shelves, search, artwork, player-side channel switching, playback URL/header/DRM mapping, and profile settings.
 
 ## Compatibility and limitations
 - Vega's provider SDK and platform networking implementation define the runtime contract; provider code must not assume browser or Node-only globals are available.
