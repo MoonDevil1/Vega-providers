@@ -1,9 +1,10 @@
 import { Post, ProviderContext } from "../types";
 import { Channel, channelLink, channels, channelsByCategory, channelsByLanguage, searchChannels } from "./channels";
+import { channelImage } from "./images";
 
 function toPost(channel: Channel): Post {
   return {
-    title: channel.title, link: channelLink(channel.id), image: channel.image,
+    title: channel.title, link: channelLink(channel.id), image: channelImage(channel.image),
     aspectRatio: 4 / 3, tag: channel.category || channel.language || "Live TV", cornerTag: "LIVE",
   };
 }
