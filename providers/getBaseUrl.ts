@@ -104,10 +104,6 @@ export const getBaseUrl = async (
   cheerio?: any,
 ): Promise<string> => {
   if (providerValue === "multi") {
-    const cache = getCache();
-    const cached = normaliseSiteUrl(cache.data?.multi?.url || "");
-    if (cached && Date.now() < cache.expiresAt) return cached;
-
     const discovered = await discoverMultiMoviesUrl(axios, cheerio);
     if (discovered) {
       const cache = getCache();

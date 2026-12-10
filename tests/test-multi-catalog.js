@@ -42,13 +42,12 @@ const episodesPage =
   '<h3>Sample Show</h3><p>Episode Two</p></a></div>';
 
 const requests = [];
-let landingRequests = 0;
 let activeListingPage = listingPage;
 const providerContext = {
   cheerio,
   axios: {
     get: async (url) => {
-      if (url === "https://multimovies.wtf/") { landingRequests++; return { data: landingPage, status: 200 }; }
+      if (url === "https://multimovies.wtf/") return { data: landingPage, status: 200 };
       if (url.endsWith("/movie/og-sample")) {
         return { data: '<html><head>' +
           '<meta property="og:title" content="Sample Movie - MultiMovies 2.0">' +
@@ -65,15 +64,24 @@ const providerContext = {
           '<meta property="og:description" content="Series synopsis.">' +
           '</head><body></body></html>', status: 200 };
       }
-      requests.push(new URL(url));
-      if (new URL(url).pathname === "/episodes") return { data: episodesPage, status: 200 };
       return { data: activeListingPage, status: 200 };
     },
   },
 };
 
+// Match Vega's mobile sandbox, where provider pages are loaded through the
+// sandboxed native fetch implementation rather than Axios.
+const originalFetch = global.fetch;
+global.fetch = async (url) => {
+  const requestUrl = new URL(String(url));
+  requests.push(requestUrl);
+  return {
+    ok: true, status: 200, statusText: "OK",
+    text: async () => requestUrl.pathname === "/episodes" ? episodesPage : activeListingPage,
+  };
+};
+
 (async () => {
-  global.providerGlobal = {};
   const expectedHomeCategories = [
     ["Recently Added Movies", "latest-movies"],
     ["Recently Added Series", "latest-series"],
@@ -81,13 +89,11 @@ const providerContext = {
     ["Top Rated", "top-rated"],
     ["Latest Episodes", "episodes"],
   ];
-  const homeCatalog = await catalog({ providerContext });
   assert.deepEqual(
-    homeCatalog.map((item) => [item.title, item.filter]),
+    catalog.map((item) => [item.title, item.filter]),
     expectedHomeCategories,
     "homepage must contain exactly the five requested MultiMovies categories in order",
   );
-  assert.equal(landingRequests, 1, "catalog should discover and cache the canonical MultiMovies host once");
   for (const filter of ["episodes", "trending", "provider/amazon-prime", "provider/netflix", "genre/action", "genre/anime-series"]) {
     assert.ok(genres.some((item) => item.filter === filter), "browse genres must expose " + filter);
   }
@@ -203,8 +209,14 @@ const providerContext = {
   // The legacy .courses host now redirects to .bar. Exercise the no-discovery
   // path so Desktop can use the canonical host directly instead of relying on
   // a cross-host redirect in its checked provider network bridge.
-  global.providerGlobal = {};
   const fallbackRequests = [];
+  global.fetch = async (url) => {
+    fallbackRequests.push(new URL(String(url)));
+    return {
+      ok: true, status: 200, statusText: "OK",
+      text: async () => listingPage,
+    };
+  };
   const fallbackContext = {
     cheerio,
     axios: {
@@ -212,8 +224,7 @@ const providerContext = {
         if (url === "https://multimovies.wtf/") {
           return { data: "<html><body>No domain link</body></html>", status: 200 };
         }
-        fallbackRequests.push(new URL(url));
-        return { data: listingPage, status: 200 };
+        return { data: "<html><body>Landing</body></html>", status: 200 };
       },
     },
   };
@@ -228,6 +239,7 @@ const providerContext = {
     "MultiMovies must use the live canonical .bar host without a redirect");
   assert.equal(fallbackPosts[0].link, "https://m1.multimovies.bar/movie/sample-title");
 
+  global.fetch = originalFetch;
   console.log("MultiMovies catalog and Open Graph metadata regression tests passed.");
 })().catch((error) => {
   console.error(error);

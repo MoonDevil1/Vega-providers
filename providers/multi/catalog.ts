@@ -1,21 +1,15 @@
-import { Catalog, ProviderContext } from "../types";
-import { getBaseUrl } from "../getBaseUrl";
+// Use the site's canonical catalog filters; these are more reliable than
+// the legacy /movies, /series, and IMDb-specific homepage routes.
+// Keep five shelves to avoid excessive concurrent requests in Vega Desktop.
+export const catalog = [
+  { title: "Recently Added Movies", filter: "latest-movies" },
+  { title: "Recently Added Series", filter: "latest-series" },
+  { title: "Most Watched", filter: "most-watched" },
+  { title: "Top Rated", filter: "top-rated" },
+  { title: "Latest Episodes", filter: "episodes" },
+];
 
-// Discover and persist the canonical host before Vega Desktop requests each
-// homepage shelf in a separate provider execution.
-export async function catalog(params?: { providerContext?: ProviderContext }): Promise<Catalog[]> {
-  const context = params?.providerContext;
-  if (context) await getBaseUrl("multi", context.axios, context.cheerio);
-  return [
-    { title: "Recently Added Movies", filter: "latest-movies" },
-    { title: "Recently Added Series", filter: "latest-series" },
-    { title: "Most Watched", filter: "most-watched" },
-    { title: "Top Rated", filter: "top-rated" },
-    { title: "Latest Episodes", filter: "episodes" },
-  ];
-}
-
-export const genres: Catalog[] = [
+export const genres = [
   { title: "Latest Episodes", filter: "episodes" },
   { title: "Trending", filter: "trending" },
   { title: "Bollywood Movies", filter: "genre/bollywood-movies" },
