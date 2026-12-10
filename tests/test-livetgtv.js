@@ -73,7 +73,7 @@ function makeContext() {
   assert.equal(search[0].title, "CNBC TV18 Prime");
 
   const home = await catalog({ providerContext: mock.context });
-  assert.deepEqual(home.map((item) => item.title), ["All Channels", "Entertainment", "Movies", "News", "Sports"]);
+  assert.deepEqual(home.map((item) => item.title), ["All Channels", "Entertainment", "Kids", "Movies", "News", "Sports"]);
   const languageCatalog = await genres({ providerContext: mock.context });
   assert.deepEqual(languageCatalog.map((item) => item.title), ["English", "Hindi"]);
 
