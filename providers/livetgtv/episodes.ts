@@ -1,5 +1,5 @@
 import { EpisodeLink, ProviderContext } from "../types";
-import { channelId, channels, channelsByCategory, Channel } from "./channels";
+import { channelLink, channels, channelsByCategory, Channel } from "./channels";
 import { channelImage } from "./images";
 
 function parseSelection(value: string): { category?: string; currentId: string } {
@@ -33,7 +33,7 @@ export async function getEpisodes({ url, providerContext, signal }: {
   );
   return ordered.map((item) => ({
     title: item.title,
-    link: channelId("livetgtv://channel/" + encodeURIComponent(item.id)) ? "livetgtv://channel/" + encodeURIComponent(item.id) : item.id,
+    link: channelLink(item.id),
     image: channelImage(item.image),
     description: [item.category, item.language, item.tvgId].filter(Boolean).join(" • ") || "Live TV",
   }));
