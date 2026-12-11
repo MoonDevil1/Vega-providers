@@ -6,7 +6,7 @@ import { vidboltExtractor } from "../extractors/vidbolt";
 import { cineverseExtractor } from "../extractors/cineverse";
 
 
-const REFERER = "https://m1.multimovies.courses/";
+const REFERER = "https://m1.multimovies.bar/";
 
 const BASE_HEADERS: Record<string, string> = {
   Accept:
@@ -178,7 +178,7 @@ function parseServersRegex(html: string): ServerEntry[] {
 }
 
 function extractAssignedObject(html: string, variable: string): any {
-  const startMatch = new RegExp("(?:const|let|var)\\s+" + variable + "\\s*=\\s*", "m").exec(html);
+  const startMatch = new RegExp("(?:(?:const|let|var)\\s+|window\\.)" + variable + "\\s*=\\s*", "m").exec(html);
   if (!startMatch) return null;
   const start = startMatch.index + startMatch[0].length;
   const open = html.indexOf("{", start);
@@ -828,6 +828,67 @@ export async function resolveServer({
   }
 }
 
+
+function isHDPlay4uPage(value: string): boolean {
+  try {
+    const host = new URL(value).hostname.toLowerCase();
+    return host === "hdplay4u.tv" || host === "www.hdplay4u.tv";
+  } catch {}
+  return false;
+}
+
+async function getHubCloudSkipIntervals(
+  servers: ServerEntry[],
+  providerContext: ProviderContext,
+  signal: AbortSignal,
+): Promise<NonNullable<Stream["skip"]>> {
+  const hubCloud = servers.find((server) => /hubcloud/i.test(server.name) && isHDPlay4uPage(server.url));
+  if (!hubCloud || signal.aborted) return [];
+  let html = "";
+  try {
+    const pageUrl = new URL(hubCloud.url);
+    const response = await providerContext.axios.get(hubCloud.url, {
+      headers: { ...BASE_HEADERS, Referer: pageUrl.origin + "/" },
+      signal, timeout: 8000, maxRedirects: 4,
+    });
+    html = String(response.data || "");
+  } catch (error: any) {
+    console.warn("[MultiMovies] HubCloud chapter metadata unavailable:", error?.message || error);
+    return [];
+  }
+  const config = extractAssignedObject(html, "__PA_SKIP__");
+  let items = Array.isArray(config?.items) ? config.items : [];
+  if (!items.length && config?.url) {
+    try {
+      const pageUrl = new URL(hubCloud.url);
+      const endpoint = new URL(String(config.url), pageUrl);
+      if (endpoint.origin !== pageUrl.origin || !/\/api\/skip\.php$/i.test(endpoint.pathname)) return [];
+      const response = await providerContext.axios.get(endpoint.toString(), {
+        headers: { ...BASE_HEADERS, Accept: "application/json", Referer: hubCloud.url },
+        signal, timeout: 7000, maxRedirects: 2,
+      });
+      const payload = typeof response.data === "string" ? JSON.parse(response.data) : response.data;
+      items = Array.isArray(payload?.items) ? payload.items : [];
+    } catch (error: any) {
+      console.warn("[MultiMovies] HubCloud skip endpoint unavailable:", error?.message || error);
+      return [];
+    }
+  }
+  const item = extractAssignedObject(html, "__PA_PLAY__")?.item || {};
+  const duration = Number(item.duration_sec || (Number(item.runtime_minutes) > 0 ? Number(item.runtime_minutes) * 60 : 0));
+  const labels: Record<string, string> = { intro: "Intro", recap: "Recap", credits: "Credits", preview: "Preview" };
+  const intervals: NonNullable<Stream["skip"]> = [];
+  for (const entry of items) {
+    const type = String(entry?.type || "").toLowerCase();
+    const from = Number(entry?.start);
+    const rawEnd = entry?.end == null ? duration : Number(entry.end);
+    const to = duration > 0 ? Math.min(rawEnd, duration) : rawEnd;
+    if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to <= from) continue;
+    intervals.push({ title: labels[type] || type || "Skip", from, to });
+  }
+  return intervals.sort((a, b) => a.from - b.from);
+}
+
 /* ================================================================== */
 /*  MAIN — parallel resolution                                         */
 /* ================================================================== */
@@ -999,8 +1060,14 @@ export async function getStream({
       if (ex.headers) merged.headers = ex.headers;
       if (ex.quality) merged.quality = ex.quality;
       if (ex.subtitles) merged.subtitles = ex.subtitles;
+      if (ex.skip) merged.skip = ex.skip;
       streamLinks.push(merged);
     }
+  }
+
+  if (streamLinks.length > 0) {
+    const skip = await getHubCloudSkipIntervals(servers, providerContext, signal);
+    if (skip.length > 0) streamLinks.forEach((item) => { item.skip = skip; });
   }
 
   console.log(

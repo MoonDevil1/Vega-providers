@@ -6,7 +6,7 @@ import { iqstExtractor } from "./iqst";
 /*  Constants                                                          */
 /* ================================================================== */
 const HUB = "https://rozgarlelo.modiplay.xyz";
-const REFERER_HUB = "https://m1.multimovies.courses/";
+const REFERER_HUB = "https://m1.multimovies.bar/";
 
 const MOBILE_UA =
   "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36";
@@ -156,17 +156,18 @@ async function resolveProxyPage(
   axios: any,
   headers: Record<string, string>,
   signal?: AbortSignal,
+  siteReferer: string = REFERER_HUB,
 ): Promise<{ url: string; type?: string; subtitles?: NonNullable<Stream["subtitles"]> } | null> {
   let proxyUrl = server.url && /\/proxy\.php(?:\?|$)/i.test(server.url)
     ? server.url
     : HUB + "/proxy.php?p=" + encodeURIComponent(server.platform) +
       "&c=" + encodeURIComponent(server.code) +
       "&title=" + encodeURIComponent("") +
-      "&site_ref=" + encodeURIComponent(REFERER_HUB) +
+      "&site_ref=" + encodeURIComponent(siteReferer || REFERER_HUB) +
       "&noredirect=1";
   try {
     const parsed = new URL(proxyUrl);
-    if (!parsed.searchParams.get("site_ref")) parsed.searchParams.set("site_ref", REFERER_HUB);
+    parsed.searchParams.set("site_ref", siteReferer || REFERER_HUB);
     proxyUrl = parsed.toString();
   } catch {}
 
@@ -474,6 +475,8 @@ export async function cineverseExtractor(
   const streamLinks: StreamOut[] = [];
   const t0 = Date.now();
   const headers = buildHeaders();
+  let siteReferer = String(_headers?.Referer || REFERER_HUB).trim();
+  try { siteReferer = new URL(siteReferer).origin + "/"; } catch { siteReferer = REFERER_HUB; }
 
   console.log("[cineverse] -> " + link);
 
@@ -481,7 +484,7 @@ export async function cineverseExtractor(
   let html = "";
   try {
     const r = await axios.get(link, {
-      headers: Object.assign({}, headers, { Referer: REFERER_HUB }),
+      headers: Object.assign({}, headers, { Referer: siteReferer }),
       signal: signal,
       timeout: 6000,
       validateStatus: function () { return true; },
@@ -511,7 +514,7 @@ export async function cineverseExtractor(
     return streamLinks;
   }
   if (useProxyFlow) {
-    const results = await Promise.allSettled(servers.map((server) => resolveProxyPage(server, axios, headers, signal)));
+    const results = await Promise.allSettled(servers.map((server) => resolveProxyPage(server, axios, headers, signal, siteReferer)));
     const seen = new Set<string>(); const playbackHeaders = buildPlaybackHeaders();
     for (let i = 0; i < results.length; i++) {
       const result = results[i];
@@ -523,7 +526,7 @@ export async function cineverseExtractor(
   } else {
     const results = await Promise.allSettled(servers.map(async (server) => {
       if (server.url.startsWith(HUB + "/proxy.php")) {
-        const proxy = await resolveProxyPage(server, axios, headers, signal);
+        const proxy = await resolveProxyPage(server, axios, headers, signal, siteReferer);
         return proxy ? [{
           server: server.name,
           link: proxy.url,

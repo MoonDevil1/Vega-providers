@@ -591,6 +591,54 @@ async function main() {
   "Theneozen GD Mirror must resolve Vidara's filecode API into a native HLS stream");
   assert.ok(theneozenApiPayload, "Theneozen playback API must be called for the active Vidara mirror");
 
+
+  // Live .bar pages must override stale site_ref values inherited from embed URLs.
+  const barEpisodeUrl = "https://m1.multimovies.bar/series/panchayat-5749/season/1/episode/1";
+  const barCineverseUrl = "https://rozgarlelo.modiplay.xyz/embed/tmdb/tv?id=101352&s=1&e=1";
+  const barProxyUrl = "https://rozgarlelo.modiplay.xyz/proxy.php?p=todayfiles&c=bar-fixture&title=Panchayat&site_ref=https%3A%2F%2Fwww.google.com%2F&noredirect=1";
+  const barMediaUrl = "https://cdn.example.test/panchayat/bar-s01e01/master.m3u8";
+  let observedSiteRef = "";
+  const barContext = {
+    axios: {
+      async get(url) {
+        if (url === barEpisodeUrl) return { data: '<button data-url="' + barCineverseUrl + '"><span class="server-name">Cineverse</span></button>', status: 200, headers: {} };
+        if (url === barCineverseUrl) return { data: '<div class="srv-item" data-url="' + barProxyUrl + '" data-platform="todayfiles" data-code="bar-fixture" data-pname="TodayFiles"></div>', status: 200, headers: {} };
+        if (url.startsWith("https://rozgarlelo.modiplay.xyz/proxy.php?")) {
+          observedSiteRef = new URL(url).searchParams.get("site_ref") || "";
+          return { data: "", status: 302, headers: { location: barMediaUrl } };
+        }
+        throw new Error("Unexpected .bar referer test URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const barStreams = await getStream({ link: barEpisodeUrl, type: "tv", signal: new AbortController().signal, providerContext: barContext });
+  assert.equal(observedSiteRef, "https://m1.multimovies.bar/", "Cineverse proxy must use the live MultiMovies parent as site_ref");
+  assert.ok(barStreams.some((stream) => stream.link === barMediaUrl && stream.type === "m3u8"), "Cineverse proxy should resolve a stream using the current .bar site_ref");
+
+  // HDPlay4u publishes exact intervals used by its Auto skip player.
+  const chapterEpisodeUrl = "https://m1.multimovies.bar/series/demo/season/1/episode/1";
+  const chapterMediaUrl = "https://cdn.example.test/demo/master.m3u8";
+  const hubCloudPageUrl = "https://hdplay4u.tv/series/tt1234567/s-01/ep-01";
+  const hubCloudHtml = '<script>window.__PA_PLAY__ = {"item":{"duration_sec":1800}};window.__PA_SKIP__ = {"items":[{"type":"intro","start":306.91,"end":363.99},{"type":"credits","start":1700,"end":null}]};</script>';
+  const chapterPageHtml = '<button data-url="' + chapterMediaUrl + '"><span class="server-name">Backup</span></button><button data-url="' + hubCloudPageUrl + '"><span class="server-name">HubCloud</span></button>';
+  const chapterContext = {
+    axios: {
+      async get(url) {
+        if (url === chapterEpisodeUrl) return { data: chapterPageHtml, status: 200, headers: {} };
+        if (url === hubCloudPageUrl) return { data: hubCloudHtml, status: 200, headers: {} };
+        throw new Error("Unexpected HubCloud chapter test URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const chapterStreams = await getStream({ link: chapterEpisodeUrl, type: "tv", signal: new AbortController().signal, providerContext: chapterContext });
+  const chapterStream = chapterStreams.find((stream) => stream.link === chapterMediaUrl);
+  assert.deepEqual(chapterStream?.skip, [
+    { title: "Intro", from: 306.91, to: 363.99 },
+    { title: "Credits", from: 1700, to: 1800 },
+  ], "HDPlay4u timestamps should appear as Vega skip chapters");
+
   console.log("MultiMovies playable-media-only regression tests passed");
 }
 
