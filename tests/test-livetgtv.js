@@ -87,7 +87,7 @@ function makeContext() {
   assert.ok(meta.poster.includes("&w=300&h=450&fit=contain"));
   assert.equal(meta.linkList[0].title, "Now Playing");
   assert.equal(meta.linkList[1].title, "All Channels");
-  assert.equal(meta.linkList[1].episodesLink, "channels|all|" + encodeURIComponent("star.select1"));
+  assert.equal(meta.linkList[1].episodesLink, "channels|all|" + encodeURIComponent(parsed[0].id));
   assert.deepEqual(meta.linkList.slice(2).map(item => item.title), ["Entertainment", "Kids", "Movies", "News", "Sports"]);
   const sportsEpisodes = await getEpisodes({ url: meta.linkList.find(item => item.title === "Sports").episodesLink, providerContext: mock.context });
   assert.deepEqual(sportsEpisodes.map(item => item.title), ["Star Sports Select 1 HD"]);
