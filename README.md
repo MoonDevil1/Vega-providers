@@ -1,6 +1,6 @@
 # Vega Providers
 
-Community providers for Vega: MultiMovies, LiveTGTV, Jio TV Plus and HDHub4u. This repository does not modify Vega App, Vega Desktop, or their players.
+Community providers for Vega: MultiMovies, LiveTGTV and Jio TV Plus. This repository does not modify Vega App, Vega Desktop, or their players.
 
 ## Providers
 
