@@ -202,14 +202,47 @@ async function resolveProxyPage(
   }
 
   const m3u8 = extractM3u8(html, proxyUrl);
-  if (!m3u8) {
-    console.log("[cineverse] " + server.platform + " -> no m3u8");
-    return null;
+  const subtitles = extractSubtitles(html, proxyUrl);
+  if (m3u8) {
+    console.log("[cineverse] " + server.platform + " -> " + m3u8 + " (subtitles=" + subtitles.length + ")");
+    return { url: m3u8, type: "m3u8", ...(subtitles.length ? { subtitles } : {}) };
   }
 
-  const subtitles = extractSubtitles(html, proxyUrl);
-  console.log("[cineverse] " + server.platform + " -> " + m3u8 + " (subtitles=" + subtitles.length + ")");
-  return { url: m3u8, ...(subtitles.length ? { subtitles } : {}) };
+  // MultiMovies' active TodayFiles player exposes a genuine HLS master as
+  // directSrc=".../master.txt". Verify the body before accepting a .txt URL.
+  const decoded = deEscape(html).replace(/\\u0026/g, "&").replace(/\\u003d/g, "=");
+  const directTxt = decoded.match(
+    /(?:var\s+directSrc\s*=\s*)["'](https?:\/\/[^"'\s<>]+\.txt(?:\?[^"'\s<>]*)?)["']/i,
+  )?.[1];
+  if (directTxt) {
+    let playlistUrl = "";
+    try { playlistUrl = new URL(directTxt, proxyUrl).toString(); } catch {}
+    if (playlistUrl && /^https?:\/\//i.test(playlistUrl)) {
+      try {
+        const playlistResponse = await axios.get(playlistUrl, {
+          headers: {
+            ...headers,
+            Accept: "application/vnd.apple.mpegurl,application/x-mpegURL,*/*",
+            Referer: proxyUrl,
+          },
+          signal,
+          timeout: 7000,
+          maxRedirects: 4,
+        });
+        const playlist = String(playlistResponse.data || "");
+        if (/^\s*#EXTM3U(?:\s|$)/m.test(playlist) &&
+            /#EXT-X-(?:STREAM-INF|TARGETDURATION|MEDIA-SEQUENCE)/i.test(playlist)) {
+          console.log("[cineverse] " + server.platform + " -> verified HLS text master " + playlistUrl);
+          return { url: playlistUrl, type: "m3u8", ...(subtitles.length ? { subtitles } : {}) };
+        }
+      } catch (error: any) {
+        console.warn("[cineverse] " + server.platform + " HLS text playlist failed:", error?.message || error);
+      }
+    }
+  }
+
+  console.log("[cineverse] " + server.platform + " -> no playable HLS source");
+  return null;
 }
 
 /* ================================================================== */

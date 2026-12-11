@@ -596,7 +596,7 @@ async function main() {
   const barEpisodeUrl = "https://m1.multimovies.bar/series/panchayat-5749/season/1/episode/1";
   const barCineverseUrl = "https://rozgarlelo.modiplay.xyz/embed/tmdb/tv?id=101352&s=1&e=1";
   const barProxyUrl = "https://rozgarlelo.modiplay.xyz/proxy.php?p=todayfiles&c=bar-fixture&title=Panchayat&site_ref=https%3A%2F%2Fwww.google.com%2F&noredirect=1";
-  const barMediaUrl = "https://cdn.example.test/panchayat/bar-s01e01/master.m3u8";
+  const barMediaUrl = "https://cdn.example.test/panchayat/bar-s01e01/master.txt";
   let observedSiteRef = "";
   const barContext = {
     axios: {
@@ -605,7 +605,18 @@ async function main() {
         if (url === barCineverseUrl) return { data: '<div class="srv-item" data-url="' + barProxyUrl + '" data-platform="todayfiles" data-code="bar-fixture" data-pname="TodayFiles"></div>', status: 200, headers: {} };
         if (url.startsWith("https://rozgarlelo.modiplay.xyz/proxy.php?")) {
           observedSiteRef = new URL(url).searchParams.get("site_ref") || "";
-          return { data: "", status: 302, headers: { location: barMediaUrl } };
+          return {
+            data: '<script>var directSrc="' + barMediaUrl + '";</script>',
+            status: 200, headers: {},
+          };
+        }
+        if (url === barMediaUrl) {
+          return {
+            data: "#EXTM3U\n" +
+              '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1920x1080\n' +
+              "index-1080p.txt\n",
+            status: 200, headers: { "content-type": "application/vnd.apple.mpegurl" },
+          };
         }
         throw new Error("Unexpected .bar referer test URL: " + url);
       },
@@ -614,7 +625,7 @@ async function main() {
   };
   const barStreams = await getStream({ link: barEpisodeUrl, type: "tv", signal: new AbortController().signal, providerContext: barContext });
   assert.equal(observedSiteRef, "https://m1.multimovies.bar/", "Cineverse proxy must use the live MultiMovies parent as site_ref");
-  assert.ok(barStreams.some((stream) => stream.link === barMediaUrl && stream.type === "m3u8"), "Cineverse proxy should resolve a stream using the current .bar site_ref");
+  assert.ok(barStreams.some((stream) => stream.link === barMediaUrl && stream.type === "m3u8"), "Cineverse must verify and return a real HLS master even when its URL ends in .txt");
 
   // HDPlay4u publishes exact intervals used by its Auto skip player.
   const chapterEpisodeUrl = "https://m1.multimovies.bar/series/demo/season/1/episode/1";
