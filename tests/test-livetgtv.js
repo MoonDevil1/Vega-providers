@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const { parsePlaylist, playlistUrl, catalog, genres } = require("../dist/livetgtv/catalog.js");
 const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts.js");
 const { getMeta } = require("../dist/livetgtv/meta.js");
+const { getEpisodes } = require("../dist/livetgtv/episodes.js");
 const { getStream } = require("../dist/livetgtv/stream.js");
 
 const clearKeyId = "0123456789abcdef0123456789abcdef";
@@ -84,8 +85,15 @@ function makeContext() {
   assert.equal(meta.title, "Star Sports Select 1 HD");
   assert.ok(meta.image.includes(encodeURIComponent("https://logos.example/star.png")));
   assert.ok(meta.poster.includes("&w=300&h=450&fit=contain"));
-  assert.equal(meta.linkList[0].directLinks.length, 5);
-  assert.equal(meta.linkList[0].directLinks[0].link, posts[0].link);
+  assert.equal(meta.linkList[0].title, "Now Playing");
+  assert.equal(meta.linkList[1].title, "All Channels");
+  assert.equal(meta.linkList[1].episodesLink, "channels|all|" + encodeURIComponent("star.select1"));
+  assert.deepEqual(meta.linkList.slice(2).map(item => item.title), ["Entertainment", "Kids", "Movies", "News", "Sports"]);
+  const sportsEpisodes = await getEpisodes({ url: meta.linkList.find(item => item.title === "Sports").episodesLink, providerContext: mock.context });
+  assert.deepEqual(sportsEpisodes.map(item => item.title), ["Star Sports Select 1 HD"]);
+  const allEpisodes = await getEpisodes({ url: meta.linkList[1].episodesLink, providerContext: mock.context });
+  assert.equal(allEpisodes.length, 5);
+  assert.equal(allEpisodes[0].title, "Star Sports Select 1 HD");
 
   const streams = await getStream({ link: posts[0].link, type: "movie", providerContext: mock.context });
   assert.equal(streams.length, 2, "duplicate channel records should remain selectable as alternative sources");
