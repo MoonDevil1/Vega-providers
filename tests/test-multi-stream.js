@@ -597,6 +597,7 @@ async function main() {
   const barCineverseUrl = "https://rozgarlelo.modiplay.xyz/embed/tmdb/tv?id=101352&s=1&e=1";
   const barProxyUrl = "https://rozgarlelo.modiplay.xyz/proxy.php?p=todayfiles&c=bar-fixture&title=Panchayat&site_ref=https%3A%2F%2Fwww.google.com%2F&noredirect=1";
   const barMediaUrl = "https://cdn.example.test/panchayat/bar-s01e01/master.txt";
+  const barMediaAliasUrl = "https://cdn.example.test/panchayat/bar-s01e01/master.m3u8";
   let observedSiteRef = "";
   const barContext = {
     axios: {
@@ -610,7 +611,7 @@ async function main() {
             status: 200, headers: {},
           };
         }
-        if (url === barMediaUrl) {
+        if (url === barMediaUrl || url === barMediaAliasUrl) {
           return {
             data: "#EXTM3U\n" +
               '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1920x1080\n' +
@@ -625,7 +626,7 @@ async function main() {
   };
   const barStreams = await getStream({ link: barEpisodeUrl, type: "tv", signal: new AbortController().signal, providerContext: barContext });
   assert.equal(observedSiteRef, "https://m1.multimovies.bar/", "Cineverse proxy must use the live MultiMovies parent as site_ref");
-  assert.ok(barStreams.some((stream) => stream.link === barMediaUrl && stream.type === "m3u8"), "Cineverse must verify and return a real HLS master even when its URL ends in .txt");
+  assert.ok(barStreams.some((stream) => stream.link === barMediaAliasUrl && stream.type === "m3u8"), "Cineverse must verify the native .m3u8 alias for a real HLS master served as .txt");
 
   // HDPlay4u publishes exact intervals used by its Auto skip player.
   const chapterEpisodeUrl = "https://m1.multimovies.bar/series/demo/season/1/episode/1";
