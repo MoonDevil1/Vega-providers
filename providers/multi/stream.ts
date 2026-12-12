@@ -423,7 +423,8 @@ function normalizeTheNeozenMovieUrl(serverUrl: string, pageHtml: string): string
   try {
     const parsed = new URL(serverUrl);
     if (!/\/embed\/movie\/?$/i.test(parsed.pathname)) return serverUrl;
-    const cineverseId = pageHtml.match(
+    const normalizedHtml = pageHtml.replace(/\\\//g, "/").replace(/&amp;/g, "&");
+    const cineverseId = normalizedHtml.match(
       /rozgarlelo\.modiplay\.xyz\/embed\/tmdb\/movie\?[^"'<>]*\bid=(\d+)/i,
     )?.[1];
     if (!cineverseId) return serverUrl;
