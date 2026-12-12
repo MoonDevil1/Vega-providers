@@ -33,6 +33,13 @@ function resolveUrl(href: string | undefined, baseUrl: string): string {
   }
 }
 
+function resolveImageUrl(href: string | undefined, baseUrl: string): string {
+  const raw = String(href || "").trim().replace(/&amp;/gi, "&");
+  if (!raw || /^(?:data|blob|javascript):/i.test(raw)) return "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return resolveUrl(raw, baseUrl);
+}
+
 function srcSetUrl(value: string): string {
   const candidates = String(value || "").split(",").map((part) => {
     const match = part.trim().match(/^(\S+)(?:\s+([\d.]+)(w|x))?$/i);
@@ -168,7 +175,7 @@ async function posts(
         const episodeNumber = card.find("span").first().text().replace(/\s+/g, " ").trim();
         const episodeTitle = normaliseTitle(card.find("p").first().text());
         const title = [showTitle, episodeNumber, episodeTitle].filter(Boolean).join(" - ");
-        const image = resolveUrl(getPosterSrc(card.find("img").first(), card), baseUrl);
+        const image = resolveImageUrl(getPosterSrc(card.find("img").first(), card), baseUrl);
         if (title) posts.push({ title, link, image });
       });
     }
@@ -191,7 +198,7 @@ async function posts(
       );
       if (!title) return;
 
-      const image = resolveUrl(getPosterSrc(img, card), baseUrl);
+      const image = resolveImageUrl(getPosterSrc(img, card), baseUrl);
       posts.push({ title, link, image });
     });
 
@@ -213,7 +220,7 @@ async function posts(
         );
         if (!title) return;
 
-        const image = resolveUrl(getPosterSrc(img, slide), baseUrl);
+        const image = resolveImageUrl(getPosterSrc(img, slide), baseUrl);
         posts.push({ title, link, image });
       });
     }
@@ -237,7 +244,7 @@ async function posts(
         );
         if (!title) return;
 
-        const image = resolveUrl(getPosterSrc(img, card), baseUrl);
+        const image = resolveImageUrl(getPosterSrc(img, card), baseUrl);
         posts.push({ title, link, image });
       });
     }
@@ -252,7 +259,7 @@ async function posts(
         const card = anchor.closest("article, li, .item, .card, .poster, div");
         const img = anchor.find("img").first().length ? anchor.find("img").first() : card.find("img").first();
         const title = normaliseTitle(anchor.attr("title") || anchor.text() || img.attr("alt") || "");
-        if (title) posts.push({ title, link, image: resolveUrl(getPosterSrc(img, card), baseUrl) });
+        if (title) posts.push({ title, link, image: resolveImageUrl(getPosterSrc(img, card), baseUrl) });
       });
     }
     if (posts.length === 0) {
@@ -412,7 +419,7 @@ export async function getSearchPosts({
       );
       if (!title) return;
 
-      const image = resolveUrl(getPosterSrc(img, card), baseUrl);
+      const image = resolveImageUrl(getPosterSrc(img, card), baseUrl);
       posts.push({ title, link, image });
     });
 
@@ -464,7 +471,7 @@ export async function getSearchPosts({
           if (posts.some((p) => normaliseContentLink(p.link) === normaliseContentLink(link))) return;
           const img = anchor.find("img").first().length ? anchor.find("img").first() : card.find("img").first();
           const title = normaliseTitle(anchor.attr("title") || card.find("h1, h2, h3, .title").first().text() || anchor.text() || img.attr("alt") || "");
-          if (title) posts.push({ title, link, image: resolveUrl(getPosterSrc(img, card), baseUrl) });
+          if (title) posts.push({ title, link, image: resolveImageUrl(getPosterSrc(img, card), baseUrl) });
         });
       } catch (error: any) { console.warn("[MultiMovies] /search fallback failed:", error?.message || error); }
     }

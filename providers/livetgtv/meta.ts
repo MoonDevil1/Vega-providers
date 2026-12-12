@@ -23,8 +23,8 @@ export async function getMeta({ link, providerContext, signal }: {
 
   return {
     title: channel.title,
-    image: channelImage(channel.image, "backdrop"),
-    poster: channelImage(channel.image, "poster"),
+    image: channelImage(channel.image),
+    poster: channelImage(channel.image),
     synopsis: [channel.category, channel.language, channel.tvgId].filter(Boolean).join(" • ") || "Live TV channel",
     imdbId: "",
     type: "series",

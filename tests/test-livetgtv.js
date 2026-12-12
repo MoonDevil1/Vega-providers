@@ -65,7 +65,7 @@ function makeContext() {
   const posts = await getPosts({ filter: "all", page: 1, providerContext: mock.context });
   assert.equal(posts.length, 5, "duplicate playlist records should produce one channel tile");
   assert.equal(posts[0].title, "Star Sports Select 1 HD");
-  assert.equal(posts[0].image, "https://wsrv.nl/?url=" + encodeURIComponent("https://logos.example/star.png") + "&w=400&h=300&fit=contain&bg=grey&cbg=grey");
+  assert.equal(posts[0].image, "https://logos.example/star.png");
   assert.equal(posts[0].tag, "Sports");
   assert.equal(posts[0].cornerTag, "LIVE");
 
@@ -83,8 +83,8 @@ function makeContext() {
 
   const meta = await getMeta({ link: posts[0].link, providerContext: mock.context });
   assert.equal(meta.title, "Star Sports Select 1 HD");
-  assert.ok(meta.image.includes(encodeURIComponent("https://logos.example/star.png")));
-  assert.ok(meta.poster.includes("&w=300&h=450&fit=contain"));
+  assert.equal(meta.image, "https://logos.example/star.png");
+  assert.equal(meta.poster, "https://logos.example/star.png");
   assert.equal(meta.linkList[0].title, "Now Playing");
   assert.equal(meta.linkList[1].title, "All Channels");
   assert.equal(meta.linkList[1].episodesLink, "channels|all|" + encodeURIComponent(parsed[0].id));
