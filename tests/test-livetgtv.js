@@ -12,7 +12,7 @@ const playlist = `#EXTM3U
 #EXTVLCOPT:http-user-agent=TestPlayer/1.0
 #EXTVLCOPT:http-referrer=https://provider.example/watch
 https://cdn.example/live/star/index.m3u8?token=abc
-#EXTINF:-1 tvg-id="cnbc.prime" tvg-logo="https://logos.example/cnbc.png" group-title="News" tvg-language="English",CNBC TV18 Prime
+#EXTINF:-1 tvg-id="cnbc.prime" tvg-logo="https:\\/\\/logos.example\\/cnbc.png?x=1&amp;y=2" group-title="News" tvg-language="English",CNBC TV18 Prime
 #EXTHTTP:{"Cookie":"session=abc","Origin":"https://provider.example","Referer":"https://provider.example/live"}
 https://cdn.example/live/cnbc/stream.mpd
 #EXTINF:-1 group-title="Entertainment",Colors HD
@@ -49,6 +49,8 @@ function makeContext() {
   assert.equal(parsed.length, 6);
   assert.equal(parsed[0].title, "Star Sports Select 1 HD");
   assert.equal(parsed[0].image, "", "a missing logo must remain empty");
+  assert.equal(parsed[1].image, "https://logos.example/cnbc.png?x=1&y=2",
+    "escaped and HTML-encoded playlist logos must be normalized");
   assert.equal(parsed[4].image, "https://logos.example/star.png", "later duplicate supplies the logo");
   assert.equal(parsed[0].category, "Sports");
   assert.equal(parsed[0].headers["User-Agent"], "TestPlayer/1.0");
@@ -65,7 +67,7 @@ function makeContext() {
   const posts = await getPosts({ filter: "all", page: 1, providerContext: mock.context });
   assert.equal(posts.length, 5, "duplicate playlist records should produce one channel tile");
   assert.equal(posts[0].title, "Star Sports Select 1 HD");
-  assert.equal(posts[0].image, "https://logos.example/star.png");
+  assert.equal(posts[0].image, "https://images.weserv.nl/?url=" + encodeURIComponent("https://logos.example/star.png") + "&w=400&h=300&fit=contain");
   assert.equal(posts[0].tag, "Sports");
   assert.equal(posts[0].cornerTag, "LIVE");
 
@@ -83,8 +85,8 @@ function makeContext() {
 
   const meta = await getMeta({ link: posts[0].link, providerContext: mock.context });
   assert.equal(meta.title, "Star Sports Select 1 HD");
-  assert.equal(meta.image, "https://logos.example/star.png");
-  assert.equal(meta.poster, "https://logos.example/star.png");
+  assert.equal(meta.image, "https://images.weserv.nl/?url=" + encodeURIComponent("https://logos.example/star.png") + "&w=400&h=300&fit=contain");
+  assert.equal(meta.poster, meta.image);
   assert.equal(meta.linkList[0].title, "Now Playing");
   assert.equal(meta.linkList[1].title, "All Channels");
   assert.equal(meta.linkList[1].episodesLink, "channels|all|" + encodeURIComponent(parsed[0].id));

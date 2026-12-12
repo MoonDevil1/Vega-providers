@@ -152,6 +152,21 @@ function parseAttributes(value: string): Record<string, string> {
   return result;
 }
 
+function logoUrl(value: string, baseUrl: string): string {
+  const raw = clean(value)
+    .replace(/\\\//g, "/")
+    .replace(/\\u0026/gi, "&")
+    .replace(/&amp;/gi, "&");
+  if (!raw) return "";
+  try {
+    const decoded = /^https?%3a%2f%2f/i.test(raw) ? decodeURIComponent(raw) : raw;
+    const url = new URL(decoded, baseUrl);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
 function extInfParts(line: string): { attributes: string; title: string } {
   let quoted = false;
   for (let i = 8; i < line.length; i++) {
@@ -222,14 +237,7 @@ export function parsePlaylist(text: string, baseUrl = playlistUrl): Channel[] {
         const tvgId = clean(attrs["tvg-id"]);
         const language = clean(attrs["tvg-language"] || attrs.language);
         const category = pending.group || "Other";
-        const imageRaw = clean(attrs["tvg-logo"] || attrs.logo);
-        let image = "";
-        if (imageRaw) {
-          try {
-            const logo = new URL(imageRaw, baseUrl);
-            if (logo.protocol === "http:" || logo.protocol === "https:") image = logo.href;
-          } catch { /* No valid logo supplied. */ }
-        }
+        const image = logoUrl(attrs["tvg-logo"] || attrs.logo || "", baseUrl);
         const stableTitle = encodeURIComponent(normalize(title));
         const id = encodeURIComponent(tvgId) + ":" + stableTitle;
         const drm = getDrm(pending.properties);

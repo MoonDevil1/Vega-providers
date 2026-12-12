@@ -119,14 +119,15 @@ jobs:
             --notes "## Provider updates
 
           **MultiMovies $MULTI_VERSION**
+          - Uses Vega's injected platform headers for catalog and search requests.
           - Preserves absolute poster URLs and resolves relative artwork paths for Desktop.
           - Exposes the portrait watchItem poster in both image and poster metadata fields.
           - Resolves relative poster URLs and falls back through lazy-loaded poster attributes and social metadata.
 
           **LiveTGTV $LIVETGTV_VERSION**
-          - Returns playlist artwork URLs directly instead of routing thumbnails through an external image proxy.
-          - Uses /api/public/channels as the authoritative channel-logo source.
-          - Resolves fresh signed streams and current ClearKey metadata at playback time.
+          - Normalizes escaped M3U logo URLs and uses the canonical HTTPS image proxy for Desktop thumbnails.
+          - Loads channel artwork and available streams from the TG Hub extended M3U playlist.
+          - Parses M3U request headers and supported ClearKey metadata.
           - Keeps the All Channels in-player episode sidebar for channel switching.
 
           **Jio TV Plus $JIOTV_VERSION**

@@ -3,22 +3,15 @@ import { Post, ProviderContext } from "../types";
 import { getBaseUrl } from "../getBaseUrl";
 import { throwProviderError } from "../providerErrors";
 
-// ─── Headers (mobile browser) ──────────────────────────────────────────
-const HEADERS = {
+// ─── Request defaults ──────────────────────────────────────────────────
+const DEFAULT_HEADERS = {
   "User-Agent":
-    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36",
+    "Mozilla/5.0",
   Accept:
     "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
-  "Accept-Language": "en-GB,en-US;q=0.9,en;q=0.8,hi;q=0.7",
+  "Accept-Language": "en-US,en;q=0.9",
   "Cache-Control": "no-cache",
   Pragma: "no-cache",
-  "sec-ch-ua": '"Not;A=Brand";v="8", "Chromium";v="150", "Google Chrome";v="150"',
-  "sec-ch-ua-mobile": "?1",
-  "sec-ch-ua-platform": '"Android"',
-  "sec-fetch-dest": "document",
-  "sec-fetch-mode": "navigate",
-  "sec-fetch-site": "same-origin",
-  "sec-fetch-user": "?1",
 };
 
 // ─── Helpers ────────────────────────────────────────────────────────────
@@ -310,6 +303,7 @@ export async function getPosts({
   providerContext: ProviderContext;
 }): Promise<Post[]> {
   const { axios, cheerio } = providerContext;
+  const headers = { ...DEFAULT_HEADERS, ...(providerContext.commonHeaders || {}) };
 
   
   const baseUrl = (await getBaseUrl("multi", axios, cheerio)).replace(/\/+$/, "");
@@ -354,7 +348,7 @@ export async function getPosts({
   const url = urlObject.href;
   console.log(`[MultiMovies] Fetching: ${url}`);
 
-  return posts(baseUrl, url, signal, HEADERS, axios, cheerio, route, urlObject);
+  return posts(baseUrl, url, signal, headers, axios, cheerio, route, urlObject);
 }
 
 // =====================================================================
@@ -374,6 +368,7 @@ export async function getSearchPosts({
   providerContext: ProviderContext;
 }): Promise<Post[]> {
   const { axios, cheerio } = providerContext;
+  const headers = { ...DEFAULT_HEADERS, ...(providerContext.commonHeaders || {}) };
 
   const baseUrl = (await getBaseUrl("multi", axios, cheerio)).replace(/\/+$/, "");
 
@@ -390,7 +385,7 @@ export async function getSearchPosts({
 
   try {
     const res = await axios.get(url, {
-      headers: { ...HEADERS, Referer: baseUrl },
+      headers: { ...headers, Referer: baseUrl },
       signal,
       timeout: 15000,
       maxRedirects: 5,
@@ -453,7 +448,7 @@ export async function getSearchPosts({
       fallback.searchParams.set("page", String(Math.max(1, page)));
       try {
         const retry = await axios.get(fallback.href, {
-          headers: { ...HEADERS, Referer: baseUrl },
+          headers: { ...headers, Referer: baseUrl },
           signal,
           timeout: 12000,
           maxRedirects: 5,

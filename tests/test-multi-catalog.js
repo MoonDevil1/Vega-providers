@@ -42,12 +42,15 @@ const episodesPage =
   '<h3>Sample Show</h3><p>Episode Two</p></a></div>';
 
 const requests = [];
+const requestConfigs = [];
 let activeListingPage = listingPage;
 const providerContext = {
+  commonHeaders: { "User-Agent": "Vega Desktop Test" },
   cheerio,
   axios: {
-    get: async (url) => {
+    get: async (url, config = {}) => {
       const requestUrl = new URL(String(url));
+      requestConfigs.push(config);
       if (url === "https://multimovies.wtf/") return { data: landingPage, status: 200 };
       if (url.endsWith("/movie/og-sample")) {
         return { data: '<html><head>' +
@@ -116,6 +119,8 @@ const providerContext = {
     assert.equal(posts[0].title, "Sample Title");
     assert.equal(posts[0].link, "https://catalog.example.test/movie/sample-title");
     assert.equal(requests.length, 1);
+    assert.equal(requestConfigs[requestConfigs.length - 1].headers["User-Agent"], "Vega Desktop Test",
+      "catalog requests must use Vega's platform User-Agent");
     assert.equal(requests[0].pathname, pathname);
     assert.equal(requests[0].searchParams.get("page"), "2");
     if (queryKey) assert.equal(requests[0].searchParams.get(queryKey), queryValue);
@@ -178,6 +183,8 @@ const providerContext = {
   });
   assert.equal(results.length, 1);
   assert.equal(requests[0].pathname, "/catalog");
+  assert.equal(requestConfigs[requestConfigs.length - 1].headers["User-Agent"], "Vega Desktop Test",
+    "search requests must use Vega's platform User-Agent");
   assert.equal(requests[0].searchParams.get("q"), "sample title");
   assert.equal(requests[0].searchParams.get("page"), "3");
 
