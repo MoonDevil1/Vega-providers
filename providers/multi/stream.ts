@@ -3,7 +3,7 @@
 import { Stream, ProviderContext } from "../types";
 import { iqstExtractor } from "../extractors/iqst";
 import { vidboltExtractor } from "../extractors/vidbolt";
-import { cineverseExtractor } from "../extractors/cineverse";
+import { cineverseExtractor, resolveStreamHgMirror } from "../extractors/cineverse";
 
 
 const REFERER = "https://m1.multimovies.bar/";
@@ -419,19 +419,37 @@ async function resolveFilmu(
   return out;
 }
 
-/* Resolve the current Theneozen-backed GD Mirror server.
- * Its embed page points to a pro.theneozen.com/evid page, whose active
- * Vidara mirror redirects to a JS player that exposes /api/stream. */
+function normalizeTheNeozenMovieUrl(serverUrl: string, pageHtml: string): string {
+  try {
+    const parsed = new URL(serverUrl);
+    if (!/\/embed\/movie\/?$/i.test(parsed.pathname)) return serverUrl;
+    const cineverseId = pageHtml.match(
+      /rozgarlelo\.modiplay\.xyz\/embed\/tmdb\/movie\?[^"'<>]*\bid=(\d+)/i,
+    )?.[1];
+    if (!cineverseId) return serverUrl;
+    parsed.pathname = "/embed/movie/" + cineverseId;
+    return parsed.toString();
+  } catch {
+    return serverUrl;
+  }
+}
+
+/* Resolve Theneozen's current TV evidence page and movie server-picker page.
+ * Current TV evidence pages expose StreamHG; movie pages expose server links. */
 async function resolveTheNeozen(
   url: string,
+  mediaType: MediaType,
   signal: AbortSignal,
   ctx: ProviderContext,
+  parentPageUrl: string,
 ): Promise<Stream[]> {
   const headers = { ...BASE_HEADERS, ...(ctx.commonHeaders || {}) };
   let embedHtml = "";
+  let parentReferer = REFERER;
+  try { parentReferer = new URL(parentPageUrl).origin + "/"; } catch {}
   try {
     const response = await ctx.axios.get(url, {
-      headers: { ...headers, Referer: new URL(url).origin + "/" },
+      headers: { ...headers, Referer: parentReferer },
       signal, timeout: 10000, maxRedirects: 5,
     });
     embedHtml = String(response.data || "");
@@ -444,7 +462,45 @@ async function resolveTheNeozen(
     /data-link\s*=\s*["'](https?:\/\/pro\.theneozen\.com\/evid\/[^"']+)["']/i,
   )?.[1]?.replace(/&amp;/g, "&");
   if (!evidUrl) {
-    console.warn("[stream] Theneozen evid link not found");
+    // The current movie endpoint is a server picker, not an evid page.
+    // Follow its title-specific links through their dedicated resolvers.
+    if (mediaType === "movie") {
+      const candidates: Array<{ name: string; url: string }> = [];
+      const linkRe = /<a\b([^>]*\bdata-link\s*=\s*["']([^"']+)["'][^>]*)>([\s\S]*?)<\/a>/gi;
+      let linkMatch: RegExpExecArray | null;
+      while ((linkMatch = linkRe.exec(embedHtml)) !== null) {
+        const raw = String(linkMatch[2] || "").replace(/&amp;/g, "&");
+        const name = String(linkMatch[3] || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+        try {
+          const candidateUrl = new URL(raw, url).toString();
+          if (/^https?:\/\//i.test(candidateUrl) &&
+              !candidates.some((candidate) => candidate.url === candidateUrl)) {
+            candidates.push({ name: name || "Mirror", url: candidateUrl });
+          }
+        } catch {}
+      }
+      for (const candidate of candidates) {
+        if (signal.aborted) break;
+        // These title-specific routes have native provider resolvers in this bundle.
+        if (!VIDOUT_RE.test(candidate.url) && !VIDBOLT_RE.test(candidate.url) &&
+            !FILMU_RE.test(candidate.url)) continue;
+        try {
+          const result = await routeServer(candidate.url, "movie", signal, ctx, url);
+          const playable = result.filter((item) =>
+            !!item.link && /^(m3u8|mpd|mp4)$/i.test(String(item.type || directMediaType(item.link) || "")),
+          );
+          if (playable.length) {
+            return playable.map((item) => ({
+              ...item,
+              server: "GD Mirror / " + candidate.name + " / " + (item.server || "stream"),
+            }));
+          }
+        } catch (error: any) {
+          console.warn("[stream] Theneozen movie mirror failed:", candidate.name, error?.message || error);
+        }
+      }
+    }
+    console.warn("[stream] Theneozen evidence link not found");
     return [];
   }
 
@@ -477,6 +533,16 @@ async function resolveTheNeozen(
   for (const mirror of mirrors) {
     if (signal.aborted) break;
     try {
+      if (/streamhg|hanerix\.com\/e\//i.test(mirror.name + " " + mirror.url)) {
+        const resolved = await resolveStreamHgMirror(mirror.url, evidUrl, signal, ctx);
+        for (const stream of resolved) {
+          if (!streams.some((existing) => existing.link === stream.link)) {
+            streams.push({ ...stream, server: mirror.name + " / " + (stream.server || "StreamHG") });
+          }
+        }
+        if (streams.length) break;
+      }
+
       if (/^https?:\/\/vidara\.to\/e\//i.test(mirror.url)) {
         const mirrorPage = await ctx.axios.get(mirror.url, {
           headers: { ...headers, Referer: evidUrl },
@@ -587,7 +653,7 @@ async function routeServer(
     return cineverseExtractor(url, signal, ctx.axios, ctx.cheerio, h, ctx);
   }
   if (THENEOZEN_RE.test(url)) {
-    return resolveTheNeozen(url, signal, ctx);
+    return resolveTheNeozen(url, mediaType, signal, ctx, parentPageUrl);
   }
   if (IQST_RE.test(url)) {
     return iqstExtractor(url, signal, ctx.axios, ctx.cheerio, h, ctx);
@@ -780,6 +846,10 @@ export async function getServers({
     }
   }
 
+  servers = servers.map((server) => ({
+    ...server,
+    url: THENEOZEN_RE.test(server.url) ? normalizeTheNeozenMovieUrl(server.url, html) : server.url,
+  }));
   return servers.map((server) => ({ ...server, pageUrl }));
 }
 
@@ -978,6 +1048,10 @@ export async function getStream({
       }
     }
   }
+  servers = servers.map((server) => ({
+    ...server,
+    url: THENEOZEN_RE.test(server.url) ? normalizeTheNeozenMovieUrl(server.url, html) : server.url,
+  }));
   console.log("[stream] " + servers.length + " server(s) parsed");
 
   if (servers.length === 0) return [];
