@@ -14,6 +14,131 @@ const DEFAULT_HEADERS = {
   Pragma: "no-cache",
 };
 
+const PAGE_SIZE = 10;
+const POST_CACHE_TTL_MS = 5 * 60 * 1000;
+const POST_CACHE_KEY = "multiCatalogPostsV1";
+const MAX_SOURCE_PAGES_PER_CALL = 10;
+const MAX_CONCURRENT_LISTINGS = 4;
+
+type CachedCatalogPosts = {
+  expiresAt: number;
+  pages: Post[][];
+  exhausted: boolean;
+};
+
+type ListingQueue = { active: number; waiting: Array<() => void> };
+const listingQueues = new WeakMap<ProviderContext, ListingQueue>();
+
+async function withListingSlot<T>(context: ProviderContext, task: () => Promise<T>): Promise<T> {
+  let queue = listingQueues.get(context);
+  if (!queue) {
+    queue = { active: 0, waiting: [] };
+    listingQueues.set(context, queue);
+  }
+  if (queue.active >= MAX_CONCURRENT_LISTINGS) {
+    await new Promise<void>((resolve) => queue!.waiting.push(resolve));
+  } else {
+    queue.active += 1;
+  }
+  try {
+    return await task();
+  } finally {
+    const next = queue.waiting.shift();
+    if (next) next();
+    else queue.active -= 1;
+  }
+}
+
+function uniquePosts(pages: Post[][]): Post[] {
+  const seen = new Set<string>();
+  const result: Post[] = [];
+  for (const post of pages.flat()) {
+    const key = normaliseContentLink(post.link);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(post);
+  }
+  return result;
+}
+
+function isCachedCatalogPosts(value: unknown): value is CachedCatalogPosts {
+  if (!value || typeof value !== "object") return false;
+  const cached = value as CachedCatalogPosts;
+  return Number.isFinite(cached.expiresAt) &&
+    Array.isArray(cached.pages) &&
+    cached.pages.every(Array.isArray) &&
+    typeof cached.exhausted === "boolean";
+}
+
+async function getCatalogPage({
+  route,
+  page,
+  providerContext,
+  baseUrl,
+  urlObject,
+  signal,
+  headers,
+  axios,
+  cheerio,
+}: {
+  route: string;
+  page: number;
+  providerContext: ProviderContext;
+  baseUrl: string;
+  urlObject: URL;
+  signal?: AbortSignal;
+  headers: Record<string, string>;
+  axios: ProviderContext["axios"];
+  cheerio: ProviderContext["cheerio"];
+}): Promise<Post[]> {
+  const requestedPage = Math.max(1, Math.floor(Number(page) || 1));
+  const fetchPage = (sourcePage: number) => {
+    const sourceUrl = new URL(urlObject.href);
+    sourceUrl.searchParams.set("page", String(sourcePage));
+    return withListingSlot(providerContext, () =>
+      posts(baseUrl, sourceUrl.href, signal, headers, axios, cheerio, route, sourceUrl),
+    );
+  };
+
+  const kvStore = providerContext.kvStore;
+  if (!kvStore) return fetchPage(requestedPage);
+
+  const key = `${POST_CACHE_KEY}:${encodeURIComponent(route)}`;
+  let cached: CachedCatalogPosts = {
+    expiresAt: Date.now() + POST_CACHE_TTL_MS,
+    pages: [],
+    exhausted: false,
+  };
+  try {
+    const stored = await kvStore.get<unknown>(key);
+    if (isCachedCatalogPosts(stored) && stored.expiresAt > Date.now()) cached = stored;
+  } catch (error) {
+    console.warn("[MultiMovies] Could not read cached catalog posts:", error);
+  }
+
+  const end = requestedPage * PAGE_SIZE;
+  let requests = 0;
+  while (uniquePosts(cached.pages).length < end &&
+    !cached.exhausted &&
+    requests < MAX_SOURCE_PAGES_PER_CALL) {
+    const sourcePage = cached.pages.length + 1;
+    const sourcePosts = await fetchPage(sourcePage);
+    cached.pages.push(sourcePosts);
+    if (!sourcePosts.length) {
+      if (cached.pages.length > 1) cached.exhausted = true;
+      else cached.expiresAt = Date.now();
+    }
+    requests += 1;
+  }
+  try {
+    await kvStore.set(key, cached);
+  } catch (error) {
+    console.warn("[MultiMovies] Could not cache catalog posts:", error);
+  }
+
+  return uniquePosts(cached.pages).slice((requestedPage - 1) * PAGE_SIZE, end);
+}
+
 // ─── Helpers ────────────────────────────────────────────────────────────
 function resolveUrl(href: string | undefined, baseUrl: string): string {
   const raw = String(href || "").trim().replace(/&amp;/gi, "&");
@@ -348,7 +473,17 @@ export async function getPosts({
   const url = urlObject.href;
   console.log(`[MultiMovies] Fetching: ${url}`);
 
-  return posts(baseUrl, url, signal, headers, axios, cheerio, route, urlObject);
+  return getCatalogPage({
+    route,
+    page,
+    providerContext,
+    baseUrl,
+    urlObject,
+    signal,
+    headers,
+    axios,
+    cheerio,
+  });
 }
 
 // =====================================================================

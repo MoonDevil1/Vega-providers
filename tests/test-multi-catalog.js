@@ -86,9 +86,9 @@ const providerContext = {
     ["Latest Episodes", "episodes"],
   ];
   assert.deepEqual(
-    catalog.map((item) => [item.title, item.filter]),
+    catalog.slice(0, expectedHomeCategories.length).map((item) => [item.title, item.filter]),
     expectedHomeCategories,
-    "homepage must contain exactly the five requested MultiMovies categories in order",
+    "homepage must start with the five featured MultiMovies categories",
   );
   for (const filter of ["episodes", "trending", "provider/amazon-prime", "provider/netflix", "genre/action", "genre/anime-series"]) {
     assert.ok(genres.some((item) => item.filter === filter), "browse genres must expose " + filter);
@@ -96,7 +96,10 @@ const providerContext = {
   for (const filter of ["provider/amazon-prime", "provider/netflix", "genre/action", "genre/anime-series"]) {
     assert.ok(genres.some((item) => item.filter === filter), "browse genres must expose " + filter);
   }
-  assert.ok(catalog.length <= 8, "home catalog must stay small to avoid a large concurrent request burst");
+  assert.ok(genres.every((genre) => catalog.some((item) => item.filter === genre.filter)),
+    "Desktop home catalog must include every browse category");
+  assert.equal(new Set(catalog.map((item) => item.filter)).size, catalog.length,
+    "home catalog must not contain duplicate filters");
 
   const cases = [
     ["latest-movies", "/catalog", "type", "movie", "sort", "latest"],
@@ -232,6 +235,44 @@ const providerContext = {
   assert.equal(fallbackRequests[0].origin, "https://m1.multimovies.bar",
     "MultiMovies must use the live canonical .bar host without a redirect");
   assert.equal(fallbackPosts[0].link, "https://m1.multimovies.bar/movie/sample-title");
+
+  const paginationCache = new Map();
+  const paginationRequests = [];
+  const paginationContext = {
+    cheerio,
+    commonHeaders: {},
+    kvStore: {
+      get: async (key) => paginationCache.get(key),
+      set: async (key, value) => paginationCache.set(key, value),
+    },
+    axios: {
+      get: async (url) => {
+        const requestUrl = new URL(String(url));
+        if (requestUrl.origin === "https://multimovies.wtf") return { data: landingPage, status: 200 };
+        paginationRequests.push(requestUrl);
+        const firstIndex = (Number(requestUrl.searchParams.get("page") || "1") - 1) * 12;
+        const cards = Array.from({ length: 12 }, (_item, index) => {
+          const number = firstIndex + index + 1;
+          return '<article class="poster-card"><a class="poster-art" href="/movie/pagination-' + number +
+            '"><img src="/poster-' + number + '.jpg" alt="Pagination ' + number +
+            '"></a><div class="poster-caption"><a href="/movie/pagination-' + number +
+            '">Pagination ' + number + '</a></div></article>';
+        }).join("");
+        return { data: cards, status: 200 };
+      },
+    },
+  };
+  const firstTen = await getPosts({ filter: "latest-movies", page: 1, providerContext: paginationContext });
+  const nextTen = await getPosts({ filter: "latest-movies", page: 2, providerContext: paginationContext });
+  assert.equal(firstTen.length, 10, "MultiMovies pages should return ten posts");
+  assert.equal(nextTen.length, 10, "the next Vega page should return the next ten posts");
+  assert.equal(firstTen[0].title, "Pagination 1");
+  assert.equal(firstTen[9].title, "Pagination 10");
+  assert.equal(nextTen[0].title, "Pagination 11",
+    "posts remaining on an upstream page must not be skipped between Vega pages");
+  assert.equal(nextTen[9].title, "Pagination 20");
+  assert.deepEqual(paginationRequests.map((url) => url.searchParams.get("page")), ["1", "2"],
+    "cached upstream pages should be reused while fetching only the next required source page");
 
   console.log("MultiMovies catalog and Open Graph metadata regression tests passed.");
 })().catch((error) => {

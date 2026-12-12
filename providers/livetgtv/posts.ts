@@ -4,6 +4,8 @@ import { channelImage } from "./images";
 
 export { parsePlaylist, playlistUrl } from "./channels";
 
+const PAGE_SIZE = 10;
+
 function uniqueChannels(items: Channel[]): Channel[] {
   const unique = new Map<string, Channel>();
   for (const item of items) {
@@ -39,14 +41,14 @@ export async function getPosts({ filter, page = 1, providerContext, signal }: {
     selected.kind === "language" ? await channelsByLanguage(selected.value, providerContext, signal) :
       await channelsByCategory(selected.value, providerContext, signal);
   const unique = uniqueChannels(items);
-  const offset = (Math.max(1, page) - 1) * 40;
-  return unique.slice(offset, offset + 40).map(toPost);
+  const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
+  return unique.slice(offset, offset + PAGE_SIZE).map(toPost);
 }
 
 export async function getSearchPosts({ searchQuery, page = 1, providerContext, signal }: {
   searchQuery: string; page?: number; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<Post[]> {
   const items = uniqueChannels(await searchChannels(searchQuery, providerContext, signal));
-  const offset = (Math.max(1, page) - 1) * 40;
-  return items.slice(offset, offset + 40).map(toPost);
+  const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
+  return items.slice(offset, offset + PAGE_SIZE).map(toPost);
 }

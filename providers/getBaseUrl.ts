@@ -11,7 +11,9 @@ type CacheState = {
     request?: Promise<ProviderUrls>;
   };
 };
+type MultiUrlState = { url?: string; expiresAt: number; request?: Promise<string> };
 declare const providerGlobal: CacheState | undefined;
+const multiUrlCache = new WeakMap<object, MultiUrlState>();
 
 function getCache() {
   const state =
@@ -104,15 +106,25 @@ export const getBaseUrl = async (
   cheerio?: any,
 ): Promise<string> => {
   if (providerValue === "multi") {
-    const discovered = await discoverMultiMoviesUrl(axios, cheerio);
-    if (discovered) {
-      const cache = getCache();
-      cache.data = { ...(cache.data || {}), multi: { url: discovered } };
-      cache.expiresAt = Date.now() + cacheTtl;
-      return discovered;
+    const cacheKey = axios ? axios as object : globalThis;
+    let cache = multiUrlCache.get(cacheKey);
+    if (cache?.url && Date.now() < cache.expiresAt) return cache.url;
+    if (cache?.request) return cache.request;
+    if (!cache) {
+      cache = { expiresAt: 0 };
+      multiUrlCache.set(cacheKey, cache);
     }
-    // Use the currently verified MultiMovies host when domain discovery fails.
-    return fallbackUrl;
+
+    const request = discoverMultiMoviesUrl(axios, cheerio)
+      .then((discovered) => {
+        const url = discovered || fallbackUrl;
+        cache!.url = url;
+        cache!.expiresAt = Date.now() + cacheTtl;
+        return url;
+      })
+      .finally(() => { cache!.request = undefined; });
+    cache.request = request;
+    return request;
   }
 
   const urls = await fetchProviderUrls();

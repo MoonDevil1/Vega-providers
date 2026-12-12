@@ -30,16 +30,17 @@ https://backup.example/live/star/index.m3u8
 https://cdn.example/live/kids/index.m3u8
 `;
 
-function makeContext() {
+function makeContext(sourcePlaylist = playlist, kvStore) {
   const calls = [];
   return { calls, context: {
     commonHeaders: {},
+    ...(kvStore ? { kvStore } : {}),
     axios: { get: async (url, config = {}) => {
       calls.push({ url, config });
       assert.equal(url, playlistUrl);
       assert.equal(config.responseType, "text");
       assert.equal(config.headers["Cache-Control"], "no-cache");
-      return { data: playlist };
+      return { data: sourcePlaylist };
     } },
   } };
 }
@@ -82,10 +83,13 @@ function makeContext() {
   const search = await getSearchPosts({ searchQuery: "cnbc", providerContext: mock.context });
   assert.equal(search[0].title, "CNBC TV18 Prime");
 
+  const catalogCallsBefore = mock.calls.length;
   const home = await catalog({ providerContext: mock.context });
   assert.deepEqual(home.map((item) => item.title), ["All Channels", "Entertainment", "Kids", "Movies", "News", "Sports"]);
   const languageCatalog = await genres({ providerContext: mock.context });
   assert.deepEqual(languageCatalog.map((item) => item.title), ["English", "Hindi"]);
+  assert.equal(mock.calls.length - catalogCallsBefore, 1,
+    "catalog and genres should share one playlist request");
 
   const meta = await getMeta({ link: posts[0].link, providerContext: mock.context });
   assert.equal(meta.title, "Star Sports Select 1 HD");
@@ -125,5 +129,38 @@ function makeContext() {
   assert.deepEqual(await getStream({ link: posts[0].link, type: "movie", providerContext: mock.context, isDownload: true }), []);
   assert.ok(mock.calls.length >= 4, "playback should re-fetch the playlist instead of reusing cached stream URLs");
   assert.ok(mock.calls.every((call) => call.url === playlistUrl));
+
+  const paginationPlaylist = "#EXTM3U\n" + Array.from({ length: 12 }, (_item, index) =>
+    '#EXTINF:-1 tvg-id="page.' + index + '" group-title="Pagination",Pagination Channel ' + (index + 1) +
+    "\nhttps://cdn.example/live/pagination/" + index + ".m3u8",
+  ).join("\n");
+  const metadataStore = new Map();
+  const kvStore = {
+    get: async (key) => metadataStore.get(key),
+    set: async (key, value) => metadataStore.set(key, value),
+  };
+  const paginationMock = makeContext(paginationPlaylist, kvStore);
+  const firstTenChannels = await getPosts({
+    filter: "category:Pagination",
+    page: 1,
+    providerContext: paginationMock.context,
+  });
+  const nextChannels = await getPosts({
+    filter: "category:Pagination",
+    page: 2,
+    providerContext: paginationMock.context,
+  });
+  assert.equal(firstTenChannels.length, 10, "LiveTGTV should return ten channels per page");
+  assert.equal(nextChannels.length, 2, "LiveTGTV should return remaining channels on the next page");
+  assert.equal(nextChannels[0].title, "Pagination Channel 11");
+  const cachedMock = makeContext(paginationPlaylist, kvStore);
+  const cachedChannels = await getPosts({
+    filter: "category:Pagination",
+    page: 1,
+    providerContext: cachedMock.context,
+  });
+  assert.equal(cachedChannels.length, 10);
+  assert.equal(cachedMock.calls.length, 0,
+    "channel metadata should be reused from the provider key-value store");
   console.log("LiveTGTV TG Hub tests passed: full playlist parsing, semicolon-safe headers, ClearKey, duplicate channel grouping, alternative sources, artwork, categories, search, channel selector and fresh playback lookup.");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

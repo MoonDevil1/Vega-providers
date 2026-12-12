@@ -1,7 +1,6 @@
 // Use the site's canonical catalog filters; these are more reliable than
 // the legacy /movies, /series, and IMDb-specific homepage routes.
-// Keep five shelves to avoid excessive concurrent requests in Vega Desktop.
-export const catalog = [
+const featuredCatalog = [
   { title: "Recently Added Movies", filter: "latest-movies" },
   { title: "Recently Added Series", filter: "latest-series" },
   { title: "Most Watched", filter: "most-watched" },
@@ -42,4 +41,10 @@ export const genres = [
   { title: "Mystery", filter: "genre/mystery" },
   { title: "Romance", filter: "genre/romance" },
   { title: "Thriller", filter: "genre/thriller" },
+];
+
+// Vega Desktop builds its home shelves from `catalog`, not `genres`.
+export const catalog = [
+  ...featuredCatalog,
+  ...genres.filter(({ filter }) => !featuredCatalog.some((item) => item.filter === filter)),
 ];

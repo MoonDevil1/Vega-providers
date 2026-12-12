@@ -2,6 +2,12 @@ import { Catalog, ProviderContext } from "../types";
 
 type CatalogParams = { signal?: AbortSignal; providerContext?: ProviderContext };
 const playlistUrl = "https://tghub.lindahicks827.workers.dev/";
+const CACHE_KEY = "playlistCatalogV1";
+const CACHE_MS = 5 * 60 * 1000;
+
+type CatalogValues = { expiresAt: number; categories: string[]; languages: string[] };
+const cache = new WeakMap<ProviderContext, CatalogValues>();
+const pending = new WeakMap<ProviderContext, Promise<CatalogValues>>();
 
 function playlistValues(text: string, key: "group-title" | "tvg-language"): string[] {
   const values = new Set<string>();
@@ -25,30 +31,66 @@ function playlistValues(text: string, key: "group-title" | "tvg-language"): stri
   return Array.from(values).sort();
 }
 
-async function getPlaylistValues(params: CatalogParams | undefined, key: "group-title" | "tvg-language"): Promise<string[]> {
-  if (!params?.providerContext) return [];
-  const { axios, commonHeaders } = params.providerContext;
-  const response = await axios.get(playlistUrl, {
-    headers: {
-      ...commonHeaders,
-      Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
-      "Cache-Control": "no-cache",
-      Pragma: "no-cache",
-    },
-    responseType: "text",
-    timeout: 30000,
-    maxRedirects: 5,
-    ...(params.signal ? { signal: params.signal } : {}),
-  });
-  const text = typeof response.data === "string" ? response.data : String(response.data ?? "");
-  if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
-    throw new Error("LiveTGTV: TG Hub did not return a valid M3U playlist");
-  }
-  return playlistValues(text, key);
+async function getCatalogValues(params?: CatalogParams): Promise<CatalogValues | undefined> {
+  const context = params?.providerContext;
+  if (!context) return undefined;
+  const cached = cache.get(context);
+  if (cached && cached.expiresAt > Date.now()) return cached;
+  const inFlight = pending.get(context);
+  if (inFlight) return inFlight;
+
+  const request = (async () => {
+    if (context.kvStore) {
+      try {
+        const stored = await context.kvStore.get<CatalogValues>(CACHE_KEY);
+        if (stored && stored.expiresAt > Date.now() &&
+          Array.isArray(stored.categories) && Array.isArray(stored.languages)) {
+          cache.set(context, stored);
+          return stored;
+        }
+      } catch (error) {
+        console.warn("[LiveTGTV] Could not read cached playlist categories:", error);
+      }
+    }
+
+    const response = await context.axios.get(playlistUrl, {
+      headers: {
+        ...context.commonHeaders,
+        Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
+        "Cache-Control": "no-cache",
+        Pragma: "no-cache",
+      },
+      responseType: "text",
+      timeout: 30000,
+      maxRedirects: 5,
+      ...(params?.signal ? { signal: params.signal } : {}),
+    });
+    const text = typeof response.data === "string" ? response.data : String(response.data ?? "");
+    if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
+      throw new Error("LiveTGTV: TG Hub did not return a valid M3U playlist");
+    }
+    const values: CatalogValues = {
+      expiresAt: Date.now() + CACHE_MS,
+      categories: playlistValues(text, "group-title"),
+      languages: playlistValues(text, "tvg-language"),
+    };
+    cache.set(context, values);
+    if (context.kvStore) {
+      try {
+        await context.kvStore.set(CACHE_KEY, values);
+      } catch (error) {
+        console.warn("[LiveTGTV] Could not cache playlist categories:", error);
+      }
+    }
+    return values;
+  })();
+  pending.set(context, request);
+  try { return await request; }
+  finally { pending.delete(context); }
 }
 
 export async function catalog(params?: CatalogParams): Promise<Catalog[]> {
-  const categories = await getPlaylistValues(params, "group-title");
+  const categories = (await getCatalogValues(params))?.categories || [];
   return [
     { title: "All Channels", filter: "all" },
     ...categories.map((title) => ({ title, filter: "category:" + encodeURIComponent(title) })),
@@ -56,7 +98,7 @@ export async function catalog(params?: CatalogParams): Promise<Catalog[]> {
 }
 
 export async function genres(params?: CatalogParams): Promise<Catalog[]> {
-  return (await getPlaylistValues(params, "tvg-language")).map((title) => ({
+  return ((await getCatalogValues(params))?.languages || []).map((title) => ({
     title,
     filter: "language:" + encodeURIComponent(title),
   }));

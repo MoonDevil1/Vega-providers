@@ -3,6 +3,8 @@ import { ProviderContext, StreamDrm } from "../types";
 export const playlistUrl = "https://tghub.lindahicks827.workers.dev/";
 const linkPrefix = "livetgtv://channel/";
 const CACHE_MS = 45 * 1000;
+const KV_CACHE_MS = 5 * 60 * 1000;
+const KV_CACHE_KEY = "channelMetadataV1";
 
 export interface Channel {
   id: string;
@@ -22,6 +24,7 @@ export interface Channel {
 }
 
 type ChannelCache = { time: number; items: Channel[]; categories: string[]; languages: string[] };
+type StoredChannelCache = Omit<ChannelCache, "time"> & { expiresAt: number };
 const cache = new WeakMap<ProviderContext, ChannelCache>();
 const pending = new WeakMap<ProviderContext, Promise<ChannelCache>>();
 
@@ -264,6 +267,23 @@ async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh
   const inFlight = !forceRefresh ? pending.get(context) : undefined;
   if (inFlight) return inFlight;
   const request = (async () => {
+    if (!forceRefresh && context.kvStore) {
+      try {
+        const stored = await context.kvStore.get<StoredChannelCache>(KV_CACHE_KEY);
+        if (stored && stored.expiresAt > Date.now() && Array.isArray(stored.items)) {
+          const result = {
+            time: Date.now(), items: stored.items,
+            categories: Array.isArray(stored.categories) ? stored.categories : [],
+            languages: Array.isArray(stored.languages) ? stored.languages : [],
+          };
+          cache.set(context, result);
+          return result;
+        }
+      } catch (error) {
+        console.warn("[LiveTGTV] Could not read cached channel metadata:", error);
+      }
+    }
+
     const response = await context.axios.get(playlistUrl, {
       headers: {
         ...context.commonHeaders,
@@ -286,6 +306,18 @@ async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh
       languages: Array.from(new Set(items.map((item) => item.language).filter(Boolean))).sort(),
     };
     cache.set(context, result);
+    if (context.kvStore) {
+      try {
+        await context.kvStore.set(KV_CACHE_KEY, {
+          expiresAt: Date.now() + KV_CACHE_MS,
+          items: result.items,
+          categories: result.categories,
+          languages: result.languages,
+        } satisfies StoredChannelCache);
+      } catch (error) {
+        console.warn("[LiveTGTV] Could not cache channel metadata:", error);
+      }
+    }
     return result;
   })();
   if (!forceRefresh) pending.set(context, request);
