@@ -651,6 +651,109 @@ async function main() {
     { title: "Credits", from: 1700, to: 1800 },
   ], "HDPlay4u timestamps should appear as Vega skip chapters");
 
+
+  // Current Cineverse player embeds a directSrc HLS master as master.txt.
+  // Verify the valid text master remains a native HLS stream when its .m3u8 alias is missing.
+  const directCineverseUrl = "https://rozgarlelo.modiplay.xyz/embed/tmdb/movie?id=1824694";
+  const directMasterTxt = "https://cdn.example.test/cineverse/master.txt?token=movie";
+  const directMasterBody = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1920x1080\nindex-1080.txt";
+  const directCineverseHtml =
+    '<button data-url="' + directCineverseUrl + '"><span class="server-name">Cineverse</span></button>';
+  const directCineverseContext = {
+    axios: {
+      async get(url) {
+        if (url === episodeUrl) return { data: directCineverseHtml, status: 200, headers: {} };
+        if (url === directCineverseUrl) {
+          return { data: '<script>var directSrc="' + directMasterTxt + '";</script>', status: 200, headers: {} };
+        }
+        if (url === directMasterTxt) return { data: directMasterBody, status: 200, headers: {} };
+        if (url === directMasterTxt.replace(".txt", ".m3u8")) {
+          return { data: "404 Not Found", status: 404, headers: {} };
+        }
+        throw new Error("Unexpected current Cineverse URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const directCineverseStreams = await getStream({
+    link: episodeUrl,
+    type: "movie",
+    signal: new AbortController().signal,
+    providerContext: directCineverseContext,
+  });
+  assert.ok(directCineverseStreams.some((stream) =>
+    stream.link === directMasterTxt && stream.type === "m3u8"),
+  "modern Cineverse should return a verified master.txt as native HLS when no .m3u8 alias exists");
+
+  // Theneozen's current TV evid page advertises StreamHG rather than Vidara.
+  // Its packed JWPlayer config contains the actual hls4 HLS URL.
+  const currentNeoUrl = "https://streams.theneozen.com/embed/tv/101352/1/1?key=current";
+  const currentEvidUrl = "https://pro.theneozen.com/evid/current";
+  const currentStreamHgUrl = "https://hanerix.com/e/current-streamhg";
+  const currentStreamHgMedia = "https://cdn.example.test/streamhg/current/master.m3u8";
+  const currentNeoHtml = '<div data-link="' + currentEvidUrl + '"></div>';
+  const currentEvidHtml =
+    '<li class="server-item active" data-link="' + currentStreamHgUrl + '">' +
+    '<div class="server-name"><span>STREAMHG</span></div></li>';
+  const currentPackedStreamHgHtml =
+    '<script>eval(function(p,a,c,k,e,d){while(c--)if(k[c])p=p.replace(new RegExp(\'\\\\\\\\b\'+c.toString(a)+\'\\\\\\\\b\',\'g\'),k[c]);return p}(\'var 0={1:"' +
+    currentStreamHgMedia + '"};\',36,2,\'links|hls4\'.split(\'|\')));</script>';
+  const currentNeoPageHtml =
+    '<button data-url="' + currentNeoUrl + '"><span class="server-name">GD mirror</span></button>';
+  const currentNeoContext = {
+    axios: {
+      async get(url) {
+        if (url === episodeUrl) return { data: currentNeoPageHtml, status: 200, headers: {} };
+        if (url === currentNeoUrl) return { data: currentNeoHtml, status: 200, headers: {} };
+        if (url === currentEvidUrl) return { data: currentEvidHtml, status: 200, headers: {} };
+        if (url === currentStreamHgUrl) return { data: currentPackedStreamHgHtml, status: 200, headers: {} };
+        throw new Error("Unexpected current Theneozen URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const currentNeoStreams = await getStream({
+    link: episodeUrl,
+    type: "tv",
+    signal: new AbortController().signal,
+    providerContext: currentNeoContext,
+  });
+  assert.ok(currentNeoStreams.some((stream) =>
+    stream.link === currentStreamHgMedia && stream.type === "m3u8"),
+  "GD Mirror must resolve the current StreamHG mirror from Theneozen's evidence page");
+
+  // MultiMovies currently emits a malformed movie GD Mirror URL with no ID.
+  // Rebuild it from the movie's title-specific Cineverse TMDB id.
+  const movieDiscoveryUrl = "https://m1.multimovies.bar/movie/avengers-endgame-encore";
+  const movieCineverseUrl = "https://rozgarlelo.modiplay.xyz/embed/tmdb/movie?id=1824694";
+  const malformedMovieNeoUrl = "https://streams.theneozen.com/embed/movie/?key=movie-key";
+  const movieDiscoveryHtml =
+    '<button data-id="cine" data-server-index="0" data-url="' + movieCineverseUrl + '">' +
+    '<span class="server-name">Cineverse</span></button>' +
+    '<button data-id="gd" data-server-index="1" data-url="' + malformedMovieNeoUrl + '">' +
+    '<span class="server-name">GD mirror</span></button>';
+  const movieDiscoveryContext = {
+    axios: {
+      async get(url) {
+        if (url === movieDiscoveryUrl) return { data: movieDiscoveryHtml, status: 200, headers: {} };
+        throw new Error("Unexpected movie discovery URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const movieServers = await getServers({
+    link: movieDiscoveryUrl,
+    type: "movie",
+    signal: new AbortController().signal,
+    providerContext: movieDiscoveryContext,
+  });
+  const repairedMovieGd = movieServers.find((server) => /gd mirror/i.test(server.name));
+  assert.ok(repairedMovieGd, "movie GD Mirror server should remain discoverable");
+  assert.equal(new URL(repairedMovieGd.url).pathname, "/embed/movie/1824694",
+    "movie GD Mirror must include the valid Cineverse TMDB id in its Theneozen route");
+  assert.equal(new URL(repairedMovieGd.url).searchParams.get("key"), "movie-key",
+    "movie GD Mirror route must preserve its key");
+
   console.log("MultiMovies playable-media-only regression tests passed");
 }
 
