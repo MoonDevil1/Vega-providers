@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
-const { parsePlaylist, playlistUrl, catalog, genres } = require("../dist/livetgtv/catalog.js");
-const { getPosts, getSearchPosts } = require("../dist/livetgtv/posts.js");
+const { catalog, genres } = require("../dist/livetgtv/catalog.js");
+const { getPosts, getSearchPosts, parsePlaylist, playlistUrl } = require("../dist/livetgtv/posts.js");
 const { getMeta } = require("../dist/livetgtv/meta.js");
 const { getEpisodes } = require("../dist/livetgtv/episodes.js");
 const { getStream } = require("../dist/livetgtv/stream.js");
@@ -45,6 +45,10 @@ function makeContext() {
 }
 
 (async () => {
+  assert.deepEqual(await catalog(), [{ title: "All Channels", filter: "all" }],
+    "Desktop catalog loading without a provider context must remain lightweight");
+  assert.deepEqual(await genres(), []);
+
   const parsed = parsePlaylist(playlist);
   assert.equal(parsed.length, 6);
   assert.equal(parsed[0].title, "Star Sports Select 1 HD");

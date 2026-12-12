@@ -125,6 +125,7 @@ jobs:
           - Resolves relative poster URLs and falls back through lazy-loaded poster attributes and social metadata.
 
           **LiveTGTV $LIVETGTV_VERSION**
+          - Keeps Desktop's catalog module lightweight so it doesn't evaluate the full playlist parser just to load shelves.
           - Normalizes escaped M3U logo URLs and uses the canonical HTTPS image proxy for Desktop thumbnails.
           - Loads channel artwork and available streams from the TG Hub extended M3U playlist.
           - Parses M3U request headers and supported ClearKey metadata.

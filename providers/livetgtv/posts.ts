@@ -2,6 +2,8 @@ import { Post, ProviderContext } from "../types";
 import { Channel, channelLink, channels, channelsByCategory, channelsByLanguage, searchChannels } from "./channels";
 import { channelImage } from "./images";
 
+export { parsePlaylist, playlistUrl } from "./channels";
+
 function uniqueChannels(items: Channel[]): Channel[] {
   const unique = new Map<string, Channel>();
   for (const item of items) {

@@ -11,7 +11,7 @@
   {
     "display_name": "LiveTGTV",
     "value": "livetgtv",
-    "version": "1.7.8",
+    "version": "1.7.9",
     "icon": "https://livetgtv.lovable.app/favicon.ico",
     "type": "global",
     "disabled": false
