@@ -33,6 +33,52 @@ function buildPlaybackHeaders(): Record<string, string> {
   };
 }
 
+function isHlsPlaylist(value: unknown): boolean {
+  const body = String(value || "");
+  return /^\s*#EXTM3U(?:\s|$)/m.test(body) &&
+    /#EXT-X-(?:STREAM-INF|TARGETDURATION|MEDIA-SEQUENCE)/i.test(body);
+}
+
+async function resolveTextHlsUrl(
+  raw: string,
+  baseUrl: string,
+  axios: any,
+  headers: Record<string, string>,
+  signal?: AbortSignal,
+  referer: string = baseUrl,
+): Promise<{ url: string; type: "m3u8" } | null> {
+  let playlistUrl = "";
+  try { playlistUrl = new URL(deEscape(raw), baseUrl).toString(); } catch {}
+  if (!/^https?:\/\//i.test(playlistUrl) || !/\.txt(?:[?#]|$)/i.test(playlistUrl)) return null;
+  const requestHeaders = {
+    ...headers,
+    Accept: "application/vnd.apple.mpegurl,application/x-mpegURL,*/*",
+    Referer: referer,
+  };
+  try {
+    const response = await axios.get(playlistUrl, {
+      headers: requestHeaders, signal, timeout: 7000, maxRedirects: 4,
+    });
+    if (!isHlsPlaylist(response.data)) return null;
+  } catch (error: any) {
+    console.warn("[cineverse] text HLS master failed:", error?.message || error);
+    return null;
+  }
+
+  // Some TodayFiles hosts expose a native .m3u8 alias; others (notably
+  // current movie sources) expose only .txt. Verify before switching.
+  const aliasUrl = playlistUrl.replace(/\.txt(?=([?#]|$))/i, ".m3u8");
+  if (aliasUrl !== playlistUrl) {
+    try {
+      const alias = await axios.get(aliasUrl, {
+        headers: requestHeaders, signal, timeout: 7000, maxRedirects: 4,
+      });
+      if (isHlsPlaylist(alias.data)) return { url: aliasUrl, type: "m3u8" };
+    } catch { /* A missing alias is expected on some movie mirrors. */ }
+  }
+  return { url: playlistUrl, type: "m3u8" };
+}
+
 /* ================================================================== */
 /*  Types                                                              */
 /* ================================================================== */
@@ -208,59 +254,15 @@ async function resolveProxyPage(
     return { url: m3u8, type: "m3u8", ...(subtitles.length ? { subtitles } : {}) };
   }
 
-  // MultiMovies' active TodayFiles player exposes a genuine HLS master as
-  // directSrc=".../master.txt". Verify the body before accepting a .txt URL.
   const decoded = deEscape(html).replace(/\\u0026/g, "&").replace(/\\u003d/g, "=");
   const directTxt = decoded.match(
     /(?:var\s+directSrc\s*=\s*)["'](https?:\/\/[^"'\s<>]+\.txt(?:\?[^"'\s<>]*)?)["']/i,
   )?.[1];
   if (directTxt) {
-    let playlistUrl = "";
-    try { playlistUrl = new URL(directTxt, proxyUrl).toString(); } catch {}
-    if (playlistUrl && /^https?:\/\//i.test(playlistUrl)) {
-      try {
-        const playlistResponse = await axios.get(playlistUrl, {
-          headers: {
-            ...headers,
-            Accept: "application/vnd.apple.mpegurl,application/x-mpegURL,*/*",
-            Referer: proxyUrl,
-          },
-          signal,
-          timeout: 7000,
-          maxRedirects: 4,
-        });
-        const playlist = String(playlistResponse.data || "");
-        if (/^\s*#EXTM3U(?:\s|$)/m.test(playlist) &&
-            /#EXT-X-(?:STREAM-INF|TARGETDURATION|MEDIA-SEQUENCE)/i.test(playlist)) {
-          // TodayFiles serves the same HLS manifests under native .m3u8 aliases.
-          // Prefer a verified alias so Media3 does not have to infer HLS from .txt.
-          let playbackUrl = playlistUrl;
-          const aliasUrl = playlistUrl.replace(/\.txt(?=([?#]|$))/i, ".m3u8");
-          if (aliasUrl !== playlistUrl) {
-            try {
-              const aliasResponse = await axios.get(aliasUrl, {
-                headers: {
-                  ...headers,
-                  Accept: "application/vnd.apple.mpegurl,application/x-mpegURL,*/*",
-                  Referer: proxyUrl,
-                },
-                signal,
-                timeout: 7000,
-                maxRedirects: 4,
-              });
-              const aliasPlaylist = String(aliasResponse.data || "");
-              if (/^\s*#EXTM3U(?:\s|$)/m.test(aliasPlaylist) &&
-                  /#EXT-X-(?:STREAM-INF|TARGETDURATION|MEDIA-SEQUENCE)/i.test(aliasPlaylist)) {
-                playbackUrl = aliasUrl;
-              }
-            } catch { /* Keep the verified .txt URL as a fallback when no alias exists. */ }
-          }
-          console.log("[cineverse] " + server.platform + " -> verified HLS master " + playbackUrl);
-          return { url: playbackUrl, type: "m3u8", ...(subtitles.length ? { subtitles } : {}) };
-        }
-      } catch (error: any) {
-        console.warn("[cineverse] " + server.platform + " HLS text playlist failed:", error?.message || error);
-      }
+    const resolved = await resolveTextHlsUrl(directTxt, proxyUrl, axios, headers, signal, proxyUrl);
+    if (resolved) {
+      console.log("[cineverse] " + server.platform + " -> verified HLS master " + resolved.url);
+      return { ...resolved, ...(subtitles.length ? { subtitles } : {}) };
     }
   }
 
@@ -427,7 +429,11 @@ function extractDirectMedia(html: string, pageUrl: string): { url: string; type:
   return out;
 }
 
-async function resolveModernMirror(server: ServerItem, axios: any, headers: Record<string, string>, signal?: AbortSignal, cheerio?: any, providerContext?: any): Promise<StreamOut[]> {
+async function resolveModernMirror(
+  server: ServerItem, axios: any, headers: Record<string, string>,
+  signal?: AbortSignal, cheerio?: any, providerContext?: any,
+  initialReferer: string = HUB + "/",
+): Promise<StreamOut[]> {
   const startUrl = server.url || "";
   if (!startUrl) return [];
   const visited = new Set<string>();
@@ -515,9 +521,31 @@ async function resolveModernMirror(server: ServerItem, axios: any, headers: Reco
     return [];
   }
 
-  const resolved = await inspect(startUrl, HUB + "/", 0);
+  const resolved = await inspect(startUrl, initialReferer || HUB + "/", 0);
   if (resolved.length) return resolved;
   return [{ server: server.name + " (embed)", link: startUrl, type: "iframe" }];
+}
+
+export async function resolveStreamHgMirror(
+  link: string,
+  parentUrl: string,
+  signal: AbortSignal,
+  providerContext: any,
+): Promise<Stream[]> {
+  const server: ServerItem = {
+    platform: "streamhg",
+    name: "StreamHG",
+    code: "",
+    url: link,
+  };
+  const result = await resolveModernMirror(
+    server, providerContext.axios, buildHeaders(), signal,
+    providerContext.cheerio, providerContext, parentUrl,
+  );
+  return result.filter((item) =>
+    !!item.link && String(item.type || "").toLowerCase() !== "iframe" &&
+    /^(m3u8|mpd|mp4)$/i.test(String(item.type || "")),
+  );
 }
 
 export async function cineverseExtractor(
@@ -556,6 +584,25 @@ export async function cineverseExtractor(
   // Modern .srv-item entries still carry platform/code on current pages; prefer the
   // hub's proxy resolver over returning the raw server embed URL.
   const subtitles = extractSubtitles(html, link);
+  const decodedEmbed = deEscape(html).replace(/\\u0026/g, "&").replace(/\\u003d/g, "=");
+  const rootTextSource = decodedEmbed.match(
+    /(?:var\s+directSrc\s*=\s*)["'](https?:\/\/[^"']+\.txt(?:\?[^"']*)?)["']/i,
+  )?.[1];
+  if (rootTextSource) {
+    const direct = await resolveTextHlsUrl(rootTextSource, link, axios, headers, signal, link);
+    if (direct) {
+      const activeName = html.match(
+        /<[^>]*class=["'][^"']*\bsrv-item\b[^"']*\bactive\b[^"']*["'][^>]*\bdata-pname=["']([^"']+)["']/i,
+      )?.[1] || "Direct";
+      return [{
+        server: "Cineverse / " + activeName,
+        link: direct.url,
+        type: direct.type,
+        headers: buildPlaybackHeaders(),
+        ...(subtitles.length ? { subtitles } : {}),
+      }];
+    }
+  }
   const legacyServers = parseServers(html);
   const modernServers = parseModernServers(html, _cheerio);
   const servers = legacyServers.length ? legacyServers : modernServers;
