@@ -232,8 +232,31 @@ async function resolveProxyPage(
         const playlist = String(playlistResponse.data || "");
         if (/^\s*#EXTM3U(?:\s|$)/m.test(playlist) &&
             /#EXT-X-(?:STREAM-INF|TARGETDURATION|MEDIA-SEQUENCE)/i.test(playlist)) {
-          console.log("[cineverse] " + server.platform + " -> verified HLS text master " + playlistUrl);
-          return { url: playlistUrl, type: "m3u8", ...(subtitles.length ? { subtitles } : {}) };
+          // TodayFiles serves the same HLS manifests under native .m3u8 aliases.
+          // Prefer a verified alias so Media3 does not have to infer HLS from .txt.
+          let playbackUrl = playlistUrl;
+          const aliasUrl = playlistUrl.replace(/\.txt(?=([?#]|$))/i, ".m3u8");
+          if (aliasUrl !== playlistUrl) {
+            try {
+              const aliasResponse = await axios.get(aliasUrl, {
+                headers: {
+                  ...headers,
+                  Accept: "application/vnd.apple.mpegurl,application/x-mpegURL,*/*",
+                  Referer: proxyUrl,
+                },
+                signal,
+                timeout: 7000,
+                maxRedirects: 4,
+              });
+              const aliasPlaylist = String(aliasResponse.data || "");
+              if (/^\s*#EXTM3U(?:\s|$)/m.test(aliasPlaylist) &&
+                  /#EXT-X-(?:STREAM-INF|TARGETDURATION|MEDIA-SEQUENCE)/i.test(aliasPlaylist)) {
+                playbackUrl = aliasUrl;
+              }
+            } catch { /* Keep the verified .txt URL as a fallback when no alias exists. */ }
+          }
+          console.log("[cineverse] " + server.platform + " -> verified HLS master " + playbackUrl);
+          return { url: playbackUrl, type: "m3u8", ...(subtitles.length ? { subtitles } : {}) };
         }
       } catch (error: any) {
         console.warn("[cineverse] " + server.platform + " HLS text playlist failed:", error?.message || error);
