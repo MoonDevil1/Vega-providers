@@ -372,6 +372,54 @@ async function main() {
   assert.ok(maxActiveMirrorRequests <= 1,
     "server resolvers must stay within the single-server concurrency limit");
 
+  // Cineverse's modern embed can advertise many inner mirrors. They must be
+  // resolved with bounded concurrency because each request uses Desktop's
+  // limited QuickJS-to-host network bridge.
+  const cineverseFanoutEmbed = "https://rozgarlelo.modiplay.xyz/embed/tmdb/movie?id=900001";
+  const cineverseMirrors = Array.from({ length: 24 }, (_, index) => ({
+    name: "Mirror " + index,
+    url: "https://hanerix.com/e/desktop-" + index,
+    media: "https://cdn.example.test/desktop/mirror-" + index + ".m3u8",
+  }));
+  const cineverseFanoutPage = '<button data-id="cine" data-server-index="0" data-url="' +
+    cineverseFanoutEmbed + '"><span class="server-name">Cineverse HD</span></button>';
+  const cineFanoutEmbedHtml = cineverseMirrors.map((mirror) =>
+    '<div class="srv-item" data-url="' + mirror.url +
+    '" data-platform="streamhg" data-code="desktop-' +
+    mirror.name.slice(7) + '" data-pname="' + mirror.name + '"></div>'
+  ).join("");
+  let activeCineverseMirrors = 0;
+  let maxActiveCineverseMirrors = 0;
+  const cineverseFanoutContext = {
+    axios: {
+      async get(url) {
+        if (url === episodeUrl) return { data: cineverseFanoutPage, status: 200, headers: {} };
+        if (url === cineverseFanoutEmbed) return { data: cineFanoutEmbedHtml, status: 200, headers: {} };
+        const mirror = cineverseMirrors.find((item) => item.url === url);
+        if (mirror) {
+          activeCineverseMirrors++;
+          maxActiveCineverseMirrors = Math.max(maxActiveCineverseMirrors, activeCineverseMirrors);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          activeCineverseMirrors--;
+          return { data: '<script>var directSrc="' + mirror.media + '";</script>', status: 200, headers: {} };
+        }
+        throw new Error("Unexpected Cineverse fan-out URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const cineverseFanoutStreams = await getStream({
+    link: episodeUrl,
+    type: "movie",
+    signal: new AbortController().signal,
+    providerContext: cineverseFanoutContext,
+  });
+  assert.equal(cineverseFanoutStreams.length, cineverseMirrors.length,
+    "Cineverse must retain every playable mirror when the server list is large");
+  assert.equal(maxActiveCineverseMirrors, 2,
+    "Cineverse mirror extraction must never exceed its two-request Desktop concurrency limit");
+
+
 
   // Numeric movie IDs are treated as TMDB IDs and use title-specific VIDOUT endpoints.
   const vidoutMovieUrl = "https://vidout.pages.dev/movie/12345";
