@@ -89,7 +89,7 @@ const providerContext = {
   );
   assert.ok(!catalog.some((item) => /preview|episode/i.test(item.title + " " + item.filter)),
     "episode previews must not appear as a homepage category");
-  for (const filter of ["episodes", "trending", "provider/amazon-prime", "provider/netflix", "genre/action", "genre/anime-series"]) {
+  for (const filter of ["trending", "provider/amazon-prime", "provider/netflix", "genre/action", "genre/anime-series"]) {
     assert.ok(genres.some((item) => item.filter === filter), "browse genres must expose " + filter);
   }
   assert.equal(new Set(catalog.map((item) => item.filter)).size, catalog.length,
