@@ -242,7 +242,9 @@ export function parsePlaylist(text: string, baseUrl = playlistUrl): Channel[] {
         const category = pending.group || "Other";
         const image = logoUrl(attrs["tvg-logo"] || attrs.logo || "", baseUrl);
         const stableTitle = encodeURIComponent(normalize(title));
-        const id = encodeURIComponent(tvgId) + ":" + stableTitle;
+        // Prefer the playlist identity so title changes do not break saved channel links.
+        // Keep the title fallback for entries that do not provide tvg-id.
+        const id = tvgId ? encodeURIComponent(tvgId) : ":" + stableTitle;
         const drm = getDrm(pending.properties);
         const hasAuth = Object.keys(pending.headers).some((key) => /^(cookie|authorization)$/i.test(key));
         const manifestType = clean(pending.properties["inputstream.adaptive.manifest_type"]).toLowerCase();
@@ -344,7 +346,18 @@ export function channelId(link: string): string {
 }
 export async function findChannels(id: string, context: ProviderContext, signal?: AbortSignal, forceRefresh = false): Promise<Channel[]> {
   const items = forceRefresh ? await refreshChannels(context, signal) : await channels(context, signal);
-  return items.filter((item) => item.id === id);
+  const exact = items.filter((item) => item.id === id);
+  if (exact.length) return exact;
+  // Older links included both tvg-id and title. Resolve them by tvg-id so a
+  // harmless playlist title change does not invalidate an existing link.
+  const separator = id.indexOf(":");
+  if (separator > 0) {
+    let legacyTvgId = id.slice(0, separator);
+    try { legacyTvgId = decodeURIComponent(legacyTvgId); } catch { /* Keep encoded value. */ }
+    const value = normalize(legacyTvgId);
+    return items.filter((item) => normalize(item.tvgId) === value);
+  }
+  return [];
 }
 export async function findChannel(id: string, context: ProviderContext, signal?: AbortSignal): Promise<Channel | undefined> {
   const matches = await findChannels(id, context, signal);
