@@ -91,9 +91,10 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.equal(mock.calls.length, catalogCallsBefore,
     "home catalog discovery must not download or parse the full playlist");
   const languageCatalog = await genres({ providerContext: mock.context });
-  assert.deepEqual(languageCatalog.map((item) => item.title), ["English", "Hindi"]);
-  assert.equal(mock.calls.length - catalogCallsBefore, 1,
-    "the full language filter list should still be derived from the playlist");
+  assert.deepEqual(languageCatalog, [],
+    "Desktop genre discovery must remain static and must not load the full M3U");
+  assert.equal(mock.calls.length, catalogCallsBefore,
+    "catalog and genre discovery must not download or parse the playlist");
 
   const meta = await getMeta({ link: posts[0].link, providerContext: mock.context });
   assert.equal(meta.title, "Star Sports Select 1 HD");
@@ -172,8 +173,8 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   const catalogRequest = catalog({ signal: catalogAbort.signal, providerContext: abortMock.context });
   catalogAbort.abort();
   await catalogRequest;
-  assert.equal(abortMock.calls[0].config.signal, undefined,
-    "a canceled catalog consumer must not abort the shared playlist request");
+  assert.equal(abortMock.calls.length, 0,
+    "static catalog discovery must not start a playlist request");
 
   const postsAbortMock = makeContext();
   const postsAbort = new AbortController();
