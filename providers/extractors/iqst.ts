@@ -268,6 +268,28 @@ interface MirrorLink {
   code: string;
 }
 
+// Desktop's QuickJS bridge allows at most 16 in-flight provider requests.
+// An extractor mirror can issue several requests and recurse into more embeds,
+// so resolve at most two independent branches at once.
+async function mapWithLimit<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const count = Math.min(items.length, Math.max(1, Math.floor(limit) || 1));
+  await Promise.all(Array.from({ length: count }, async () => {
+    while (true) {
+      const index = cursor++;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index], index);
+    }
+  }));
+  return results;
+}
+
+
 async function fetchMirrors(
   slug: string,
   axios: any,
@@ -570,18 +592,18 @@ async function resolveEmbedMedia(
     }
   }
 
-  // Resolve nested mirrors together and retain every playable result. Returning
-  // only the first mirror made GD Mirror lose its automatic inner-server
-  // fallback even when another advertised mirror exposed a working playlist.
-  const nestedResults = await Promise.all(
-    frames.slice(0, 8).map((frameUrl) =>
-      resolveEmbedMedia(frameUrl, axios, headers, signal, depth + 1, seen)
-        .catch(() => [] as Stream[]),
-    ),
-  );
+  // Resolve child mirrors sequentially. Each child can recurse into further
+  // frames; parallelizing eight recursive branches can exhaust Desktop's
+  // pending-request limit even though the outer provider loop is sequential.
   const merged: Stream[] = [];
   const mergedSeen = new Set<string>();
-  for (const nested of nestedResults) {
+  for (const frameUrl of frames.slice(0, 8)) {
+    let nested: Stream[] = [];
+    try {
+      nested = await resolveEmbedMedia(frameUrl, axios, headers, signal, depth + 1, seen);
+    } catch (error: any) {
+      console.warn("[iqst] nested mirror failed:", error?.message || error);
+    }
     for (const stream of nested) {
       if (!stream?.link || mergedSeen.has(stream.link)) continue;
       mergedSeen.add(stream.link);
@@ -616,42 +638,33 @@ export async function iqstExtractor(
       return direct;
     }
 
-    /* 2. Fetch mirrors for all files in parallel */
-    const mirrorJobs = files.map(function (f) {
-      return fetchMirrors(f.slug, axios, headers, signal).then(
-        function (mirrors) {
-          return { file: f, mirrors };
-        },
-        function (e: any) {
-          console.warn("[iqst] mirrors " + f.slug + ": " + (e && e.message));
-          return { file: f, mirrors: [] as MirrorLink[] };
-        },
-      );
+    /* 2. Fetch file mirrors with bounded concurrency. */
+    const fileMirrors = await mapWithLimit(files, 2, async (f) => {
+      try {
+        return { file: f, mirrors: await fetchMirrors(f.slug, axios, headers, signal) };
+      } catch (e: any) {
+        console.warn("[iqst] mirrors " + f.slug + ": " + (e && e.message));
+        return { file: f, mirrors: [] as MirrorLink[] };
+      }
     });
 
-    const fileMirrors = await Promise.all(mirrorJobs);
-
-    /* 3. Dispatch all mirrors in parallel */
-    const linkJobs: Promise<RawLink[]>[] = [];
+    /* 3. Dispatch advertised mirrors with the same conservative limit. */
+    const mirrorJobs: MirrorLink[] = [];
     const linkLabels: string[] = [];
-
-    for (let i = 0; i < fileMirrors.length; i++) {
-      const fm = fileMirrors[i];
-      for (let j = 0; j < fm.mirrors.length; j++) {
-        const mirror = fm.mirrors[j];
+    for (const fm of fileMirrors) {
+      for (const mirror of fm.mirrors) {
+        mirrorJobs.push(mirror);
         linkLabels.push(mirror.friendlyName || "Mirror");
-        linkJobs.push(
-          dispatchMirror(mirror, axios, headers, signal).catch(function (e: any) {
-            console.warn(
-              "[iqst] mirror " + mirror.friendlyName + ": " + (e && e.message),
-            );
-            return [] as RawLink[];
-          }),
-        );
       }
     }
-
-    const linkResults = await Promise.all(linkJobs);
+    const linkResults = await mapWithLimit(mirrorJobs, 2, async (mirror) => {
+      try {
+        return await dispatchMirror(mirror, axios, headers, signal);
+      } catch (e: any) {
+        console.warn("[iqst] mirror " + mirror.friendlyName + ": " + (e && e.message));
+        return [] as RawLink[];
+      }
+    });
 
     /* 4. Merge */
     for (let i = 0; i < linkResults.length; i++) {

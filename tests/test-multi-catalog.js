@@ -79,25 +79,19 @@ const providerContext = {
 
 (async () => {
   const expectedHomeCategories = [
-    ["Recently Added Movies", "latest-movies"],
-    ["Recently Added Series", "latest-series"],
-    ["Most Watched", "most-watched"],
-    ["Top Rated", "top-rated"],
-    ["Latest Episodes", "episodes"],
+    ["Movies", "movies"],
+    ["Series", "series"],
   ];
   assert.deepEqual(
-    catalog.slice(0, expectedHomeCategories.length).map((item) => [item.title, item.filter]),
+    catalog.map((item) => [item.title, item.filter]),
     expectedHomeCategories,
-    "homepage must start with the five featured MultiMovies categories",
+    "homepage must contain only the canonical Movies and Series categories",
   );
-  for (const filter of ["episodes", "trending", "provider/amazon-prime", "provider/netflix", "genre/action", "genre/anime-series"]) {
+  assert.ok(!catalog.some((item) => /preview|episode/i.test(item.title + " " + item.filter)),
+    "episode previews must not appear as a homepage category");
+  for (const filter of ["trending", "provider/amazon-prime", "provider/netflix", "genre/action", "genre/anime-series"]) {
     assert.ok(genres.some((item) => item.filter === filter), "browse genres must expose " + filter);
   }
-  for (const filter of ["provider/amazon-prime", "provider/netflix", "genre/action", "genre/anime-series"]) {
-    assert.ok(genres.some((item) => item.filter === filter), "browse genres must expose " + filter);
-  }
-  assert.ok(genres.every((genre) => catalog.some((item) => item.filter === genre.filter)),
-    "Desktop home catalog must include every browse category");
   assert.equal(new Set(catalog.map((item) => item.filter)).size, catalog.length,
     "home catalog must not contain duplicate filters");
 

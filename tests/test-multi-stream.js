@@ -372,6 +372,103 @@ async function main() {
   assert.ok(maxActiveMirrorRequests <= 1,
     "server resolvers must stay within the single-server concurrency limit");
 
+  // Cineverse's modern embed can advertise many inner mirrors. They must be
+  // resolved with bounded concurrency because each request uses Desktop's
+  // limited QuickJS-to-host network bridge.
+  const cineverseFanoutEmbed = "https://rozgarlelo.modiplay.xyz/embed/tmdb/movie?id=900001";
+  const cineverseMirrors = Array.from({ length: 24 }, (_, index) => ({
+    name: "Mirror " + index,
+    url: "https://hanerix.com/e/desktop-" + index,
+    media: "https://cdn.example.test/desktop/mirror-" + index + ".m3u8",
+  }));
+  const cineverseFanoutPage = '<button data-id="cine" data-server-index="0" data-url="' +
+    cineverseFanoutEmbed + '"><span class="server-name">Cineverse HD</span></button>';
+  const cineFanoutEmbedHtml = cineverseMirrors.map((mirror) =>
+    '<div class="srv-item" data-url="' + mirror.url +
+    '" data-platform="streamhg" data-code="desktop-' +
+    mirror.name.slice(7) + '" data-pname="' + mirror.name + '"></div>'
+  ).join("");
+  let activeCineverseMirrors = 0;
+  let maxActiveCineverseMirrors = 0;
+  const cineverseFanoutContext = {
+    axios: {
+      async get(url) {
+        if (url === episodeUrl) return { data: cineverseFanoutPage, status: 200, headers: {} };
+        if (url === cineverseFanoutEmbed) return { data: cineFanoutEmbedHtml, status: 200, headers: {} };
+        const mirror = cineverseMirrors.find((item) => item.url === url);
+        if (mirror) {
+          activeCineverseMirrors++;
+          maxActiveCineverseMirrors = Math.max(maxActiveCineverseMirrors, activeCineverseMirrors);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          activeCineverseMirrors--;
+          return { data: '<script>var directSrc="' + mirror.media + '";</script>', status: 200, headers: {} };
+        }
+        throw new Error("Unexpected Cineverse fan-out URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const cineverseFanoutStreams = await getStream({
+    link: episodeUrl,
+    type: "movie",
+    signal: new AbortController().signal,
+    providerContext: cineverseFanoutContext,
+  });
+  assert.equal(cineverseFanoutStreams.length, cineverseMirrors.length,
+    "Cineverse must retain every playable mirror when the server list is large");
+  assert.equal(maxActiveCineverseMirrors, 2,
+    "Cineverse mirror extraction must never exceed its two-request Desktop concurrency limit");
+
+  // IQST/GD Mirror can expose several inner XVID mirrors on its embed page.
+  // Resolve those nested pages sequentially so recursive branches cannot
+  // overflow Desktop's host-request budget.
+  const iqstFanoutUrl = "https://streams.iqsmartgames.com/embed/tv/77777/1/1?key=desktop";
+  const iqstFanoutEpisode = '<button data-url="' + iqstFanoutUrl +
+    '"><span class="server-name">GD mirror</span></button>';
+  const iqstMirrorPages = Array.from({ length: 8 }, (_, index) => ({
+    url: "https://hanerix.com/e/iqst-desktop-" + index,
+    media: "https://cdn.example.test/iqst/desktop-" + index + ".m3u8",
+  }));
+  const iqstFanoutHtml = '<a data-link="https://pro.iqsmartgames.com/evid/desktop"></a>' +
+    iqstMirrorPages.map((mirror) =>
+      '<a data-link="' + mirror.url + '">Mirror</a>'
+    ).join("");
+  let activeIqstMirrors = 0;
+  let maxActiveIqstMirrors = 0;
+  const iqstFanoutContext = {
+    axios: {
+      async get(url) {
+        if (url === episodeUrl) return { data: iqstFanoutEpisode, status: 200, headers: {} };
+        if (url === iqstFanoutUrl) return { data: iqstFanoutHtml, status: 200, headers: {} };
+        if (url === "https://pro.iqsmartgames.com/evid/desktop") {
+          return { data: "<html>No additional mirrors</html>", status: 200, headers: {} };
+        }
+        const mirror = iqstMirrorPages.find((item) => item.url === url);
+        if (mirror) {
+          activeIqstMirrors++;
+          maxActiveIqstMirrors = Math.max(maxActiveIqstMirrors, activeIqstMirrors);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          activeIqstMirrors--;
+          return { data: '<script>var file="' + mirror.media + '";</script>', status: 200, headers: {} };
+        }
+        throw new Error("Unexpected IQST fan-out URL: " + url);
+      },
+    },
+    cheerio: null,
+  };
+  const iqstFanoutStreams = await getStream({
+    link: episodeUrl,
+    type: "tv",
+    signal: new AbortController().signal,
+    providerContext: iqstFanoutContext,
+  });
+  assert.equal(iqstFanoutStreams.length, iqstMirrorPages.length,
+    "IQST should preserve all playable nested mirrors");
+  assert.equal(maxActiveIqstMirrors, 1,
+    "IQST recursive mirror extraction must not run sibling network requests concurrently");
+
+
+
 
   // Numeric movie IDs are treated as TMDB IDs and use title-specific VIDOUT endpoints.
   const vidoutMovieUrl = "https://vidout.pages.dev/movie/12345";

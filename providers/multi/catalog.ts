@@ -1,15 +1,6 @@
-// Use the site's canonical catalog filters; these are more reliable than
-// the legacy /movies, /series, and IMDb-specific homepage routes.
-const featuredCatalog = [
-  { title: "Recently Added Movies", filter: "latest-movies" },
-  { title: "Recently Added Series", filter: "latest-series" },
-  { title: "Most Watched", filter: "most-watched" },
-  { title: "Top Rated", filter: "top-rated" },
-  { title: "Latest Episodes", filter: "episodes" },
-];
-
+// Keep the MultiMovies home page focused on the two canonical library pages.
+// Episode previews and legacy recommendation shelves are not home categories.
 export const genres = [
-  { title: "Latest Episodes", filter: "episodes" },
   { title: "Trending", filter: "trending" },
   { title: "Bollywood Movies", filter: "genre/bollywood-movies" },
   { title: "Hollywood", filter: "genre/hollywood" },
@@ -43,8 +34,9 @@ export const genres = [
   { title: "Thriller", filter: "genre/thriller" },
 ];
 
-// Vega Desktop builds its home shelves from `catalog`, not `genres`.
+// Vega Desktop builds its home shelves from catalog.
+// These routes map directly to /movies and /series.
 export const catalog = [
-  ...featuredCatalog,
-  ...genres.filter(({ filter }) => !featuredCatalog.some((item) => item.filter === filter)),
+  { title: "Movies", filter: "movies" },
+  { title: "Series", filter: "series" },
 ];
