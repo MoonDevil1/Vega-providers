@@ -37,10 +37,14 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
     ...(kvStore ? { kvStore } : {}),
     axios: { get: async (url, config = {}) => {
       calls.push({ url, config });
-      assert.equal(url, playlistUrl);
+      const requestUrl = new URL(url);
+      assert.equal(requestUrl.origin + requestUrl.pathname, playlistUrl);
       assert.equal(config.responseType, "text");
-      assert.equal(config.headers["Cache-Control"], "no-cache");
-      return { data: sourcePlaylist };
+      assert.match(config.headers["Cache-Control"], /no-cache/);
+      if (requestUrl.searchParams.has("_vega_refresh")) {
+        assert.match(config.headers["Cache-Control"], /no-store/);
+      }
+      return { data: typeof sourcePlaylist === "function" ? sourcePlaylist(calls.length) : sourcePlaylist };
     } },
   } };
 }
@@ -132,7 +136,33 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   );
   assert.deepEqual(await getStream({ link: posts[0].link, type: "movie", providerContext: mock.context, isDownload: true }), []);
   assert.ok(mock.calls.length >= 4, "playback should re-fetch the playlist instead of reusing cached stream URLs");
-  assert.ok(mock.calls.every((call) => call.url === playlistUrl));
+  assert.ok(mock.calls.every((call) => {
+    const url = new URL(call.url);
+    return url.origin + url.pathname === playlistUrl;
+  }));
+  assert.ok(mock.calls.some((call) => new URL(call.url).searchParams.has("_vega_refresh")),
+    "playback refreshes should bypass intermediary URL caches");
+
+  // A rotating source must return its newest key on every playback request,
+  // while the saved channel link remains stable and contains no stream URL.
+  let rotatingToken = "first";
+  const rotatingMock = makeContext(() => playlist.replace("token=abc", "token=" + rotatingToken));
+  const rotatingPosts = await getPosts({ filter: "all", page: 1, providerContext: rotatingMock.context });
+  const stableChannelLink = rotatingPosts[0].link;
+  rotatingToken = "second";
+  const firstPlayback = await getStream({ link: stableChannelLink, type: "movie", providerContext: rotatingMock.context });
+  rotatingToken = "third";
+  const secondPlayback = await getStream({ link: stableChannelLink, type: "movie", providerContext: rotatingMock.context });
+  assert.equal(firstPlayback[0].link, "https://cdn.example/live/star/index.m3u8?token=second");
+  assert.equal(secondPlayback[0].link, "https://cdn.example/live/star/index.m3u8?token=third");
+  assert.equal(rotatingPosts[0].link, stableChannelLink, "channel identity must not depend on rotating stream keys");
+  const playbackRequests = rotatingMock.calls.filter((call) => new URL(call.url).searchParams.has("_vega_refresh"));
+  assert.equal(playbackRequests.length, 2);
+  assert.notEqual(
+    new URL(playbackRequests[0].url).searchParams.get("_vega_refresh"),
+    new URL(playbackRequests[1].url).searchParams.get("_vega_refresh"),
+    "each playback must use a unique cache-busting value",
+  );
 
   const paginationPlaylist = "#EXTM3U\n" + Array.from({ length: 12 }, (_item, index) =>
     '#EXTINF:-1 tvg-id="page.' + index + '" group-title="Pagination",Pagination Channel ' + (index + 1) +
