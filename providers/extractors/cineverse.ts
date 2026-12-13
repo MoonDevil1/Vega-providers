@@ -85,6 +85,28 @@ async function resolveTextHlsUrl(
 type StreamOut = Stream & {
   headers?: Record<string, string>;
 };
+ 
+// Vega Desktop limits provider-network RPCs to 16 simultaneous operations.
+// Keep mirror resolution deliberately small: each mirror can itself traverse
+// nested embeds and issue multiple HTTP requests.
+async function mapWithLimit<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const count = Math.min(items.length, Math.max(1, Math.floor(limit) || 1));
+  await Promise.all(Array.from({ length: count }, async () => {
+    while (true) {
+      const index = cursor++;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index], index);
+    }
+  }));
+  return results;
+}
+
 
 interface ServerItem {
   platform: string;
@@ -617,33 +639,46 @@ export async function cineverseExtractor(
     return streamLinks;
   }
   if (useProxyFlow) {
-    const results = await Promise.allSettled(servers.map((server) => resolveProxyPage(server, axios, headers, signal, siteReferer)));
+    // Keep the legacy proxy resolver within Vega Desktop's provider RPC budget.
+    const results = await mapWithLimit(servers, 2, async (server) => {
+      try { return await resolveProxyPage(server, axios, headers, signal, siteReferer); }
+      catch (error: any) {
+        console.warn("[cineverse] proxy resolver failed:", server.name, error?.message || error);
+        return null;
+      }
+    });
     const seen = new Set<string>(); const playbackHeaders = buildPlaybackHeaders();
     for (let i = 0; i < results.length; i++) {
       const result = results[i];
-      if (result.status !== "fulfilled" || !result.value?.url || seen.has(result.value.url)) continue;
-      seen.add(result.value.url);
-      const mirrorSubtitles = result.value.subtitles?.length ? result.value.subtitles : subtitles;
-      streamLinks.push({ server: "Cineverse " + servers[i].name, link: result.value.url, type: "m3u8", headers: playbackHeaders, ...(mirrorSubtitles.length ? { subtitles: mirrorSubtitles } : {}) });
+      if (!result?.url || seen.has(result.url)) continue;
+      seen.add(result.url);
+      const mirrorSubtitles = result.subtitles?.length ? result.subtitles : subtitles;
+      streamLinks.push({ server: "Cineverse " + servers[i].name, link: result.url, type: "m3u8", headers: playbackHeaders, ...(mirrorSubtitles.length ? { subtitles: mirrorSubtitles } : {}) });
     }
   } else {
-    const results = await Promise.allSettled(servers.map(async (server) => {
-      if (server.url.startsWith(HUB + "/proxy.php")) {
-        const proxy = await resolveProxyPage(server, axios, headers, signal, siteReferer);
-        return proxy ? [{
-          server: server.name,
-          link: proxy.url,
-          type: proxy.type || "m3u8",
-          headers: buildPlaybackHeaders(),
-          ...(proxy.subtitles?.length ? { subtitles: proxy.subtitles } : {}),
-        }] : [];
+    // Modern mirrors can recursively inspect nested player pages. Unbounded
+    // Promise.all() here can exceed Desktop's 16 pending provider operations.
+    const results = await mapWithLimit(servers, 2, async (server) => {
+      try {
+        if (server.url.startsWith(HUB + "/proxy.php")) {
+          const proxy = await resolveProxyPage(server, axios, headers, signal, siteReferer);
+          return proxy ? [{
+            server: server.name,
+            link: proxy.url,
+            type: proxy.type || "m3u8",
+            headers: buildPlaybackHeaders(),
+            ...(proxy.subtitles?.length ? { subtitles: proxy.subtitles } : {}),
+          }] : [];
+        }
+        return await resolveModernMirror(server, axios, headers, signal, _cheerio, _providerContext);
+      } catch (error: any) {
+        console.warn("[cineverse] mirror resolver failed:", server.name, error?.message || error);
+        return [];
       }
-      return resolveModernMirror(server, axios, headers, signal, _cheerio, _providerContext);
-    }));
+    });
     const seen = new Set<string>();
     for (const result of results) {
-      if (result.status !== "fulfilled") continue;
-      for (const item of result.value) { if (!item.link || seen.has(item.link)) continue; seen.add(item.link); streamLinks.push(item); }
+      for (const item of result) { if (!item.link || seen.has(item.link)) continue; seen.add(item.link); streamLinks.push(item); }
     }
   }
 
