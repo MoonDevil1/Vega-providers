@@ -47,10 +47,9 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
 
 (async () => {
   assert.deepEqual(await catalog(), [
-    { title: "All Channels", filter: "all" },
     { title: "Movies", filter: "category:Movies" },
     { title: "Kids", filter: "category:Kids" },
-  ], "Desktop home catalog should expose only lightweight top-level categories");
+  ], "Desktop home catalog should expose only the two lightweight playlist shelves");
   assert.deepEqual(await genres(), []);
 
   const parsed = parsePlaylist(playlist);
