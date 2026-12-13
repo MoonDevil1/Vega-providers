@@ -88,11 +88,14 @@ async function getCatalogValues(params?: CatalogParams): Promise<CatalogValues |
   finally { pending.delete(context); }
 }
 
-export async function catalog(params?: CatalogParams): Promise<Catalog[]> {
-  const categories = (await getCatalogValues(params))?.categories || [];
+// Keep the home page lightweight: these filters are resolved against the full
+// playlist by getPosts. Do not download or parse the entire M3U during catalog
+// discovery; Desktop's QuickJS catalog execution has a strict CPU budget.
+export async function catalog(_params?: CatalogParams): Promise<Catalog[]> {
   return [
     { title: "All Channels", filter: "all" },
-    ...categories.map((title) => ({ title, filter: "category:" + encodeURIComponent(title) })),
+    { title: "Movies", filter: "category:Movies" },
+    { title: "Kids", filter: "category:Kids" },
   ];
 }
 
