@@ -597,7 +597,11 @@ async function resolveEmbedMedia(
   // pending-request limit even though the outer provider loop is sequential.
   const merged: Stream[] = [];
   const mergedSeen = new Set<string>();
-  for (const frameUrl of frames.slice(0, 8)) {
+  // The evid endpoint is a discovery page, not a playable mirror. Keep it
+  // separate so it does not consume one of the eight actual mirror slots.
+  const evidenceFrames = frames.filter((url) => /\/evid\//i.test(url)).slice(0, 1);
+  const mirrorFrames = frames.filter((url) => !/\/evid\//i.test(url)).slice(0, 8);
+  for (const frameUrl of [...evidenceFrames, ...mirrorFrames]) {
     let nested: Stream[] = [];
     try {
       nested = await resolveEmbedMedia(frameUrl, axios, headers, signal, depth + 1, seen);

@@ -4,7 +4,7 @@ const { catalog, genres } = require("../dist/multi/catalog.js");
 const { getPosts, getSearchPosts } = require("../dist/multi/posts.js");
 const { getMeta } = require("../dist/multi/meta.js");
 
-const landingPage = '<a href="https://catalog.example.test/">Visit MultiMovies</a>';
+const landingPage = '<a href="https://m1.multimovies.bar/">Visit MultiMovies</a>';
 const listingPage =
   '<article class="poster-card">' +
   '<a class="poster-art" href="/movie/sample-title"><img src="/poster.jpg" alt="Sample Title"></a>' +
@@ -114,7 +114,7 @@ const providerContext = {
     const posts = await getPosts({ filter, page: 2, providerContext });
     assert.equal(posts.length, 1, filter + " should parse the poster card");
     assert.equal(posts[0].title, "Sample Title");
-    assert.equal(posts[0].link, "https://catalog.example.test/movie/sample-title");
+    assert.equal(posts[0].link, "https://m1.multimovies.bar/movie/sample-title");
     assert.equal(requests.length, 1);
     assert.equal(requestConfigs[requestConfigs.length - 1].headers["User-Agent"], "Vega Desktop Test",
       "catalog requests must use Vega's platform User-Agent");
@@ -130,11 +130,11 @@ const providerContext = {
   activeListingPage = lazyListingPage;
   const lazyPosts = await getPosts({ filter: "latest-movies", page: 1, providerContext });
   assert.equal(lazyPosts.length, 3, "all homepage card layouts should be parsed");
-  assert.equal(lazyPosts[0].image, "https://catalog.example.test/poster-original.jpg",
+  assert.equal(lazyPosts[0].image, "https://m1.multimovies.bar/poster-original.jpg",
     "data-original must win over a transparent lazy-load placeholder in src");
-  assert.equal(lazyPosts[1].image, "https://catalog.example.test/poster-large.jpg",
+  assert.equal(lazyPosts[1].image, "https://m1.multimovies.bar/poster-large.jpg",
     "the highest-resolution source srcset candidate should be selected");
-  assert.equal(lazyPosts[2].image, "https://catalog.example.test/poster-background.jpg",
+  assert.equal(lazyPosts[2].image, "https://m1.multimovies.bar/poster-background.jpg",
     "CSS background-image artwork should be extracted when a card has no img element");
   activeListingPage = listingPage;
 
@@ -159,7 +159,7 @@ const providerContext = {
   activeListingPage = heroListingPage;
   const heroPosts = await getPosts({ filter: "featured", page: 1, providerContext });
   assert.equal(heroPosts.length, 1, "hero-slide fallback should remain usable when poster cards are absent");
-  assert.equal(heroPosts[0].image, "https://catalog.example.test/hero-poster.jpg",
+  assert.equal(heroPosts[0].image, "https://m1.multimovies.bar/hero-poster.jpg",
     "hero-slide fallback must resolve its own poster element");
 
   activeListingPage = listingPage;
@@ -169,8 +169,8 @@ const providerContext = {
   assert.equal(requests[0].pathname, "/episodes");
   assert.equal(latestEpisodes.length, 1, "latest episodes page should parse episode-preview cards");
   assert.equal(latestEpisodes[0].title, "Sample Show - S1 · E2 - Episode Two");
-  assert.equal(latestEpisodes[0].link, "https://catalog.example.test/series/sample-show/season/1/episode/2");
-  assert.equal(latestEpisodes[0].image, "https://catalog.example.test/episode.jpg");
+  assert.equal(latestEpisodes[0].link, "https://m1.multimovies.bar/series/sample-show/season/1/episode/2");
+  assert.equal(latestEpisodes[0].image, "https://m1.multimovies.bar/episode.jpg");
 
   requests.length = 0;
   const results = await getSearchPosts({
@@ -186,7 +186,7 @@ const providerContext = {
   assert.equal(requests[0].searchParams.get("page"), "3");
 
   const movieMeta = await getMeta({
-    link: "https://catalog.example.test/movie/og-sample",
+    link: "https://m1.multimovies.bar/movie/og-sample",
     providerContext,
   });
   assert.equal(movieMeta.title, "Sample Movie");
@@ -195,7 +195,7 @@ const providerContext = {
   assert.equal(movieMeta.type, "movie");
 
   const seriesMeta = await getMeta({
-    link: "https://catalog.example.test/series/og-sample",
+    link: "https://m1.multimovies.bar/series/og-sample",
     providerContext,
   });
   assert.equal(seriesMeta.title, "Sample Series");
@@ -226,6 +226,8 @@ const providerContext = {
   });
   assert.equal(fallbackPosts.length, 1,
     "MultiMovies must return home posts when domain discovery has no usable link");
+  assert.equal(fallbackRequests.length, 1,
+    "MultiMovies should issue only the listing request and skip legacy host discovery");
   assert.equal(fallbackRequests[0].origin, "https://m1.multimovies.bar",
     "MultiMovies must use the live canonical .bar host without a redirect");
   assert.equal(fallbackPosts[0].link, "https://m1.multimovies.bar/movie/sample-title");
@@ -267,6 +269,26 @@ const providerContext = {
   assert.equal(nextTen[9].title, "Pagination 20");
   assert.deepEqual(paginationRequests.map((url) => url.searchParams.get("page")), ["1", "2"],
     "cached upstream pages should be reused while fetching only the next required source page");
+
+  const emptyCache = new Map();
+  const emptyRequests = [];
+  const emptyContext = {
+    cheerio,
+    commonHeaders: {},
+    kvStore: {
+      get: async (key) => emptyCache.get(key),
+      set: async (key, value) => emptyCache.set(key, value),
+    },
+    axios: {
+      get: async (url) => {
+        emptyRequests.push(String(url));
+        return { data: "<html><body>No listing cards</body></html>", status: 200 };
+      },
+    },
+  };
+  await getPosts({ filter: "movies", page: 1, providerContext: emptyContext });
+  assert.equal(emptyRequests.length, 1,
+    "an empty upstream page must stop pagination after one request");
 
   console.log("MultiMovies catalog and Open Graph metadata regression tests passed.");
 })().catch((error) => {

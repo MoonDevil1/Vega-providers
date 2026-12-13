@@ -23,10 +23,23 @@ export interface Channel {
   requiresAuthorization?: boolean;
 }
 
+export type ChannelSummary = Pick<
+  Channel,
+  "id" | "title" | "category" | "language" | "image" | "tags" | "url" | "tvgId"
+>;
+
 type ChannelCache = { time: number; items: Channel[]; categories: string[]; languages: string[] };
 type StoredChannelCache = Omit<ChannelCache, "time"> & { expiresAt: number };
 const cache = new WeakMap<ProviderContext, ChannelCache>();
 const pending = new WeakMap<ProviderContext, Promise<ChannelCache>>();
+
+type SummaryCache = { time: number; items: ChannelSummary[] };
+type StoredSummaryCache = { expiresAt: number; items: ChannelSummary[] };
+const SUMMARY_CACHE_MS = 45 * 1000;
+const SUMMARY_KV_CACHE_MS = 5 * 60 * 1000;
+const SUMMARY_KV_CACHE_KEY = "channelSummariesV1";
+const summaryCache = new WeakMap<ProviderContext, SummaryCache>();
+const summaryPending = new WeakMap<ProviderContext, Promise<SummaryCache>>();
 
 function clean(value: unknown): string {
   return String(value ?? "").trim();
@@ -181,6 +194,62 @@ function extInfParts(line: string): { attributes: string; title: string } {
   return { attributes: line.slice(8), title: "" };
 }
 
+function summaryLogo(value: string, baseUrl: string): string {
+  const raw = clean(value).replace(/\\\//g, "/").replace(/\\u0026/gi, "&").replace(/&amp;/gi, "&");
+  if (!raw) return "";
+  try {
+    const decoded = /^https?%3a%2f%2f/i.test(raw) ? decodeURIComponent(raw) : raw;
+    if (/^https?:\/\//i.test(decoded)) return decoded;
+    if (decoded.startsWith("//")) return "https:" + decoded;
+    const url = new URL(decoded, baseUrl);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+export function parsePlaylistSummaries(text: string, baseUrl = playlistUrl): ChannelSummary[] {
+  const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/);
+  const items: ChannelSummary[] = [];
+  let pending: Omit<ChannelSummary, "url" | "tags"> | undefined;
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^#EXTINF:/i.test(line)) {
+      const parts = extInfParts(line);
+      const attrs = parseAttributes(parts.attributes);
+      const title = clean(parts.title || attrs["tvg-name"] || attrs["tvg-id"]) || "Channel " + (items.length + 1);
+      const tvgId = clean(attrs["tvg-id"]);
+      pending = {
+        id: tvgId ? encodeURIComponent(tvgId) : ":" + encodeURIComponent(normalize(title)),
+        title,
+        category: clean(attrs["group-title"]) || "Other",
+        language: clean(attrs["tvg-language"] || attrs.language),
+        image: summaryLogo(attrs["tvg-logo"] || attrs.logo || "", baseUrl),
+        tvgId,
+      };
+      continue;
+    }
+    if (!pending) continue;
+    if (/^#EXTGRP:/i.test(line)) {
+      pending.category = clean(line.slice(line.indexOf(":") + 1)) || pending.category;
+    } else if (!line.startsWith("#")) {
+      const pipe = line.indexOf("|");
+      const url = (pipe < 0 ? line : line.slice(0, pipe)).trim();
+      if (url) {
+        items.push({
+          ...pending,
+          url,
+          tags: Array.from(new Set([pending.category, pending.language].filter(Boolean))),
+        });
+      }
+      pending = undefined;
+    }
+  }
+  return items;
+}
+
 function mediaUrl(raw: string, headers: Record<string, string>, baseUrl: string): string {
   const pipe = raw.indexOf("|");
   const address = pipe < 0 ? raw : raw.slice(0, pipe);
@@ -190,12 +259,13 @@ function mediaUrl(raw: string, headers: Record<string, string>, baseUrl: string)
   return url.href;
 }
 
-export function parsePlaylist(text: string, baseUrl = playlistUrl): Channel[] {
+export function parsePlaylist(text: string, baseUrl = playlistUrl, targetId?: string): Channel[] {
   const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/);
   const items: Channel[] = [];
   let pending: {
     title: string; attrs: Record<string, string>; group: string;
-    headers: Record<string, string>; properties: Record<string, string>; authRequired: boolean;
+    headers?: Record<string, string>; properties?: Record<string, string>; authRequired: boolean;
+    id: string; tvgId: string; selected: boolean;
   } | undefined;
 
   for (const raw of lines) {
@@ -205,9 +275,22 @@ export function parsePlaylist(text: string, baseUrl = playlistUrl): Channel[] {
       const parts = extInfParts(line);
       const attrs = parseAttributes(parts.attributes);
       const title = clean(parts.title || attrs["tvg-name"] || attrs["tvg-id"]) || "Channel " + (items.length + 1);
+      const tvgId = clean(attrs["tvg-id"]);
+      const id = tvgId ? encodeURIComponent(tvgId) : ":" + encodeURIComponent(normalize(title));
+      let selected = !targetId || id === targetId;
+      if (!selected && targetId) {
+        const separator = targetId.indexOf(":");
+        if (separator > 0) {
+          let legacyId = targetId.slice(0, separator);
+          try { legacyId = decodeURIComponent(legacyId); } catch { /* Keep original. */ }
+          selected = normalize(legacyId) === normalize(tvgId);
+        }
+      }
       pending = {
         title, attrs, group: clean(attrs["group-title"]) || "Other",
-        headers: {}, properties: {}, authRequired: false,
+        headers: selected ? {} : undefined,
+        properties: selected ? {} : undefined,
+        authRequired: false, id, tvgId, selected,
       };
       continue;
     }
@@ -215,43 +298,46 @@ export function parsePlaylist(text: string, baseUrl = playlistUrl): Channel[] {
     if (/^#EXTGRP:/i.test(line)) {
       pending.group = clean(line.slice(line.indexOf(":") + 1)) || pending.group;
     } else if (/^#EXTHTTP:/i.test(line)) {
-      const rawHeaders = line.slice(line.indexOf(":") + 1);
-      pending.authRequired ||= /cookie|authorization/i.test(rawHeaders);
-      parseHeaderPayload(rawHeaders, pending.headers);
+      if (pending.selected) {
+        const rawHeaders = line.slice(line.indexOf(":") + 1);
+        pending.authRequired ||= /cookie|authorization/i.test(rawHeaders);
+        parseHeaderPayload(rawHeaders, pending.headers!);
+      }
     } else if (/^#KODIPROP:/i.test(line)) {
-      const value = line.slice(line.indexOf(":") + 1);
-      const equal = value.indexOf("=");
-      if (equal > 0) {
-        const key = value.slice(0, equal).replace(/\\_/g, "_").trim().toLowerCase();
-        const property = value.slice(equal + 1).replace(/\\_/g, "_").trim();
-        pending.properties[key] = property;
-        if (key.endsWith(".stream_headers")) parseHeaderPayload(property, pending.headers);
-        if (/cookie|authorization/i.test(key)) pending.authRequired = true;
+      if (pending.selected) {
+        const value = line.slice(line.indexOf(":") + 1);
+        const equal = value.indexOf("=");
+        if (equal > 0) {
+          const key = value.slice(0, equal).replace(/\\_/g, "_").trim().toLowerCase();
+          const property = value.slice(equal + 1).replace(/\\_/g, "_").trim();
+          pending.properties![key] = property;
+          if (key.endsWith(".stream_headers")) parseHeaderPayload(property, pending.headers!);
+          if (/cookie|authorization/i.test(key)) pending.authRequired = true;
+        }
       }
     } else if (/^#EXTVLCOPT:/i.test(line)) {
-      const option = line.slice(line.indexOf(":") + 1);
-      pending.authRequired ||= /^http-(?:cookie|authorization)=/i.test(option);
-      parseVlcOption(option, pending.headers);
+      if (pending.selected) {
+        const option = line.slice(line.indexOf(":") + 1);
+        pending.authRequired ||= /^http-(?:cookie|authorization)=/i.test(option);
+        parseVlcOption(option, pending.headers!);
+      }
     } else if (!line.startsWith("#")) {
-      try {
-        const url = mediaUrl(line, pending.headers, baseUrl);
+      if (pending.selected) try {
+        const url = mediaUrl(line, pending.headers!, baseUrl);
         const attrs = pending.attrs;
         const title = pending.title;
-        const tvgId = clean(attrs["tvg-id"]);
+        const tvgId = pending.tvgId;
         const language = clean(attrs["tvg-language"] || attrs.language);
         const category = pending.group || "Other";
         const image = logoUrl(attrs["tvg-logo"] || attrs.logo || "", baseUrl);
-        const stableTitle = encodeURIComponent(normalize(title));
-        // Prefer the playlist identity so title changes do not break saved channel links.
-        // Keep the title fallback for entries that do not provide tvg-id.
-        const id = tvgId ? encodeURIComponent(tvgId) : ":" + stableTitle;
-        const drm = getDrm(pending.properties);
-        const hasAuth = Object.keys(pending.headers).some((key) => /^(cookie|authorization)$/i.test(key));
-        const manifestType = clean(pending.properties["inputstream.adaptive.manifest_type"]).toLowerCase();
+        const id = pending.id;
+        const drm = getDrm(pending.properties!);
+        const hasAuth = Object.keys(pending.headers!).some((key) => /^(cookie|authorization)$/i.test(key));
+        const manifestType = clean(pending.properties!["inputstream.adaptive.manifest_type"]).toLowerCase();
         items.push({
           id, title, category, language, image,
           tags: Array.from(new Set([category, language].filter(Boolean))),
-          status: "LIVE", url, tvgId, headers: { ...pending.headers },
+          status: "LIVE", url, tvgId, headers: { ...pending.headers! },
           manifestType, ...(drm.drm ? { drm: drm.drm } : {}),
           ...(drm.unsupported ? { drmUnsupported: true } : {}),
           ...(pending.authRequired && !hasAuth ? { requiresAuthorization: true } : {}),
@@ -327,6 +413,87 @@ async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh
   finally { if (!forceRefresh) pending.delete(context); }
 }
 
+async function loadSummaries(context: ProviderContext): Promise<SummaryCache> {
+  const cached = summaryCache.get(context);
+  if (cached && Date.now() - cached.time < SUMMARY_CACHE_MS) return cached;
+  const active = summaryPending.get(context);
+  if (active) return active;
+
+  const request = (async () => {
+    if (context.kvStore) {
+      try {
+        const stored = await context.kvStore.get<StoredSummaryCache>(SUMMARY_KV_CACHE_KEY);
+        if (stored && stored.expiresAt > Date.now() && Array.isArray(stored.items)) {
+          const result = { time: Date.now(), items: stored.items };
+          summaryCache.set(context, result);
+          return result;
+        }
+      } catch (error) {
+        console.warn("[LiveTGTV] Could not read cached channel summaries:", error);
+      }
+    }
+
+    const response = await context.axios.get(playlistUrl, {
+      headers: {
+        ...context.commonHeaders,
+        Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
+        "Cache-Control": "no-cache",
+        Pragma: "no-cache",
+      },
+      responseType: "text",
+      timeout: 30000,
+      maxRedirects: 5,
+    });
+    const text = typeof response.data === "string" ? response.data : String(response.data ?? "");
+    if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
+      throw new Error("LiveTGTV: TG Hub did not return a valid M3U playlist");
+    }
+    const items = parsePlaylistSummaries(text);
+    if (!items.length) throw new Error("LiveTGTV: TG Hub playlist contains no valid channels");
+    const result = { time: Date.now(), items };
+    summaryCache.set(context, result);
+    if (context.kvStore) {
+      try {
+        await context.kvStore.set(SUMMARY_KV_CACHE_KEY, {
+          expiresAt: Date.now() + SUMMARY_KV_CACHE_MS,
+          items,
+        } satisfies StoredSummaryCache);
+      } catch (error) {
+        console.warn("[LiveTGTV] Could not cache channel summaries:", error);
+      }
+    }
+    return result;
+  })();
+
+  summaryPending.set(context, request);
+  try { return await request; }
+  finally { summaryPending.delete(context); }
+}
+
+export async function channelSummaries(context: ProviderContext): Promise<ChannelSummary[]> {
+  return (await loadSummaries(context)).items;
+}
+
+export async function channelSummariesByCategory(category: string, context: ProviderContext): Promise<ChannelSummary[]> {
+  const value = normalize(category);
+  return (await channelSummaries(context)).filter((item) => normalize(item.category) === value);
+}
+
+export async function channelSummariesByLanguage(language: string, context: ProviderContext): Promise<ChannelSummary[]> {
+  const value = normalize(language);
+  return (await channelSummaries(context)).filter((item) => normalize(item.language) === value);
+}
+
+export async function searchChannelSummaries(query: string, context: ProviderContext): Promise<ChannelSummary[]> {
+  const value = normalize(query);
+  if (!value) return [];
+  return (await channelSummaries(context)).filter((item) =>
+    normalize(item.title).includes(value) ||
+    normalize(item.tvgId).includes(value) ||
+    normalize(item.category).includes(value) ||
+    normalize(item.language).includes(value));
+}
+
 export async function channels(context: ProviderContext, signal?: AbortSignal): Promise<Channel[]> {
   return (await load(context, signal)).items;
 }
@@ -334,10 +501,12 @@ export async function refreshChannels(context: ProviderContext, signal?: AbortSi
   return (await load(context, signal, true)).items;
 }
 export async function categories(context?: ProviderContext, signal?: AbortSignal): Promise<string[]> {
-  return context ? (await load(context, signal)).categories : [];
+  if (!context) return [];
+  return Array.from(new Set((await channelSummaries(context)).map((item) => item.category))).sort();
 }
 export async function languages(context?: ProviderContext, signal?: AbortSignal): Promise<string[]> {
-  return context ? (await load(context, signal)).languages : [];
+  if (!context) return [];
+  return Array.from(new Set((await channelSummaries(context)).map((item) => item.language).filter(Boolean))).sort();
 }
 export function channelLink(id: string): string { return linkPrefix + encodeURIComponent(id); }
 export function channelId(link: string): string {
@@ -345,23 +514,50 @@ export function channelId(link: string): string {
   try { return decodeURIComponent(link.slice(linkPrefix.length)); } catch { return link.slice(linkPrefix.length); }
 }
 export async function findChannels(id: string, context: ProviderContext, signal?: AbortSignal, forceRefresh = false): Promise<Channel[]> {
-  const items = forceRefresh ? await refreshChannels(context, signal) : await channels(context, signal);
+  if (!forceRefresh) {
+    const items = await channels(context, signal);
+    const exact = items.filter((item) => item.id === id);
+    if (exact.length) return exact;
+    const separator = id.indexOf(":");
+    if (separator > 0) {
+      let legacyTvgId = id.slice(0, separator);
+      try { legacyTvgId = decodeURIComponent(legacyTvgId); } catch { /* Keep opaque ID. */ }
+      return items.filter((item) => normalize(item.tvgId) === normalize(legacyTvgId));
+    }
+    return [];
+  }
+
+  const response = await context.axios.get(playlistUrl, {
+    headers: {
+      ...context.commonHeaders,
+      Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
+      "Cache-Control": "no-cache",
+      Pragma: "no-cache",
+    },
+    responseType: "text",
+    timeout: 30000,
+    maxRedirects: 5,
+    ...(signal ? { signal } : {}),
+  });
+  const text = typeof response.data === "string" ? response.data : String(response.data ?? "");
+  if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
+    throw new Error("LiveTGTV: TG Hub did not return a valid M3U playlist");
+  }
+  return parsePlaylist(text, playlistUrl, id);
+}
+
+export async function findChannel(id: string, context: ProviderContext, signal?: AbortSignal): Promise<ChannelSummary | undefined> {
+  const items = await channelSummaries(context);
   const exact = items.filter((item) => item.id === id);
-  if (exact.length) return exact;
-  // Older links included both tvg-id and title. Resolve them by tvg-id so a
-  // harmless playlist title change does not invalidate an existing link.
+  if (exact.length) return exact.find((item) => item.image) || exact[0];
   const separator = id.indexOf(":");
   if (separator > 0) {
     let legacyTvgId = id.slice(0, separator);
-    try { legacyTvgId = decodeURIComponent(legacyTvgId); } catch { /* Keep encoded value. */ }
-    const value = normalize(legacyTvgId);
-    return items.filter((item) => normalize(item.tvgId) === value);
+    try { legacyTvgId = decodeURIComponent(legacyTvgId); } catch { /* Keep opaque ID. */ }
+    const matches = items.filter((item) => normalize(item.tvgId) === normalize(legacyTvgId));
+    return matches.find((item) => item.image) || matches[0];
   }
-  return [];
-}
-export async function findChannel(id: string, context: ProviderContext, signal?: AbortSignal): Promise<Channel | undefined> {
-  const matches = await findChannels(id, context, signal);
-  return matches.find((item) => item.image) || matches[0];
+  return undefined;
 }
 export async function channelsByCategory(category: string, context: ProviderContext, signal?: AbortSignal): Promise<Channel[]> {
   const value = normalize(category);

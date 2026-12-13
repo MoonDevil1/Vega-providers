@@ -1,12 +1,12 @@
 import { Post, ProviderContext } from "../types";
-import { Channel, channelLink, channels, channelsByCategory, channelsByLanguage, searchChannels } from "./channels";
+import { ChannelSummary, channelLink, channelSummaries, channelSummariesByCategory, channelSummariesByLanguage, searchChannelSummaries } from "./channels";
 import { channelImage } from "./images";
 
 export { parsePlaylist, playlistUrl } from "./channels";
 
 const PAGE_SIZE = 10;
 
-function uniqueChannels(items: Channel[]): Channel[] {
+function uniqueChannels(items: ChannelSummary[]): ChannelSummary[] {
   const unique = new Map<string, Channel>();
   for (const item of items) {
     const existing = unique.get(item.id);
@@ -16,7 +16,7 @@ function uniqueChannels(items: Channel[]): Channel[] {
   return Array.from(unique.values());
 }
 
-function toPost(channel: Channel): Post {
+function toPost(channel: ChannelSummary): Post {
   return {
     title: channel.title, link: channelLink(channel.id), image: channelImage(channel.image),
     aspectRatio: 4 / 3, tag: channel.category || channel.language || "Live TV", cornerTag: "LIVE",
@@ -37,9 +37,9 @@ export async function getPosts({ filter, page = 1, providerContext, signal }: {
   filter?: string; page?: number; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<Post[]> {
   const selected = filterValue(filter);
-  const items = !selected ? await channels(providerContext, signal) :
-    selected.kind === "language" ? await channelsByLanguage(selected.value, providerContext, signal) :
-      await channelsByCategory(selected.value, providerContext, signal);
+  const items = !selected ? await channelSummaries(providerContext) :
+    selected.kind === "language" ? await channelSummariesByLanguage(selected.value, providerContext) :
+      await channelSummariesByCategory(selected.value, providerContext);
   const unique = uniqueChannels(items);
   const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
   return unique.slice(offset, offset + PAGE_SIZE).map(toPost);
@@ -48,7 +48,7 @@ export async function getPosts({ filter, page = 1, providerContext, signal }: {
 export async function getSearchPosts({ searchQuery, page = 1, providerContext, signal }: {
   searchQuery: string; page?: number; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<Post[]> {
-  const items = uniqueChannels(await searchChannels(searchQuery, providerContext, signal));
+  const items = uniqueChannels(await searchChannelSummaries(searchQuery, providerContext));
   const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
   return items.slice(offset, offset + PAGE_SIZE).map(toPost);
 }

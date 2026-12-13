@@ -1,5 +1,5 @@
 import { EpisodeLink, ProviderContext } from "../types";
-import { channelLink, channels, channelsByCategory, Channel } from "./channels";
+import { channelLink, channelSummaries, channelSummariesByCategory, ChannelSummary } from "./channels";
 import { channelImage } from "./images";
 
 function parseSelection(value: string): { category?: string; currentId: string } {
@@ -21,9 +21,9 @@ export async function getEpisodes({ url, providerContext, signal }: {
 }): Promise<EpisodeLink[]> {
   const { category, currentId } = parseSelection(url);
   const items = category
-    ? await channelsByCategory(category, providerContext, signal)
-    : await channels(providerContext, signal);
-  const unique = new Map<string, Channel>();
+    ? await channelSummariesByCategory(category, providerContext)
+    : await channelSummaries(providerContext);
+  const unique = new Map<string, ChannelSummary>();
   for (const item of items) {
     const previous = unique.get(item.id);
     if (!previous || (!previous.image && item.image)) unique.set(item.id, item);

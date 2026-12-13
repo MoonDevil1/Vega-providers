@@ -125,8 +125,7 @@ async function getCatalogPage({
     const sourcePosts = await fetchPage(sourcePage);
     cached.pages.push(sourcePosts);
     if (!sourcePosts.length) {
-      if (cached.pages.length > 1) cached.exhausted = true;
-      else cached.expiresAt = Date.now();
+      cached.exhausted = true;
     }
     requests += 1;
   }
@@ -265,7 +264,7 @@ async function posts(
   axios: ProviderContext["axios"],
   cheerio: ProviderContext["cheerio"],
   route: string,
-  urlObject: URL,
+  _urlObject: URL,
 ): Promise<Post[]> {
   try {
     const res = await axios.get(url, {
@@ -275,140 +274,95 @@ async function posts(
       maxRedirects: 5,
     });
     if (res.status < 200 || res.status >= 300) {
-      throw new Error(`HTTP ${res.status} | URL ${url}`);
+      throw new Error("HTTP " + res.status + " | URL " + url);
     }
-    const $ = cheerio.load(String(res.data || ""));
-    const posts: Post[] = [];
-    
-    // The /episodes listing uses .episode-preview anchors instead of poster cards.
-    // Parse it explicitly so Desktop does not stay on empty poster skeletons.
+
+    const html = String(res.data || "");
+    if (!html) return [];
+    const $ = cheerio.load(html);
+    const result: Post[] = [];
+    const seen = new Set<string>();
+
+    const addPost = (card: any, anchor: any, rawHref: string, allowHero = false) => {
+      if (!rawHref || !isContentLink(rawHref)) return;
+      const link = resolveUrl(rawHref, baseUrl);
+      if (!link) return;
+      const path = new URL(link).pathname;
+      if (!allowHero && !/\/(movie|series)\//i.test(path)) return;
+      const key = normaliseContentLink(link);
+      if (!key || seen.has(key)) return;
+
+      const img = card.find("img").first();
+      const titleNode = card.find("h1, h2, h3, .poster-caption a, .title a, .post-title").first();
+      const title = normaliseTitle(
+        titleNode.text() ||
+        anchor.attr("title") ||
+        img.attr("alt") ||
+        anchor.text() ||
+        "",
+      );
+      if (!title) return;
+
+      const image = resolveImageUrl(getPosterSrc(img, card), baseUrl);
+      seen.add(key);
+      result.push({ title, link, image });
+    };
+
     if (route === "episodes") {
       $("a.episode-preview[href*='/season/'][href*='/episode/']").each((_i: number, node: any) => {
         const card = $(node);
         const rawHref = String(card.attr("href") || "").trim();
         if (!rawHref) return;
         const link = resolveUrl(rawHref, baseUrl);
-        if (!link || posts.some((post) => normaliseContentLink(post.link) === normaliseContentLink(link))) return;
+        if (!link) return;
+        const key = normaliseContentLink(link);
+        if (!key || seen.has(key)) return;
         const showTitle = normaliseTitle(card.find("h3").first().text());
         const episodeNumber = card.find("span").first().text().replace(/\s+/g, " ").trim();
         const episodeTitle = normaliseTitle(card.find("p").first().text());
         const title = [showTitle, episodeNumber, episodeTitle].filter(Boolean).join(" - ");
+        if (!title) return;
         const image = resolveImageUrl(getPosterSrc(card.find("img").first(), card), baseUrl);
-        if (title) posts.push({ title, link, image });
+        seen.add(key);
+        result.push({ title, link, image });
       });
+      return result.slice(0, 100);
     }
 
-    // ── Primary: poster-card grid ──
-    $("article.poster-card").each((_: number, element: any) => {
-      const card = $(element);
-      const linkA = card.find("a.poster-art").first();
-      const captionA = card.find(".poster-caption a").first();
-
-      const rawHref = linkA.attr("href") || captionA.attr("href");
-      if (!rawHref || !isContentLink(rawHref)) return;
-
-      const link = resolveUrl(rawHref, baseUrl);
-      if (!link || posts.some((p) => normaliseContentLink(p.link) === normaliseContentLink(link))) return;
-
-      const img = card.find("img").first();
-      const title = normaliseTitle(
-        captionA.text() || img.attr("alt") || "",
-      );
-      if (!title) return;
-
-      const image = resolveImageUrl(getPosterSrc(img, card), baseUrl);
-      posts.push({ title, link, image });
+    // Known poster and hero cards are handled in one pass.
+    $("article.poster-card, article.cinema-slide").each((_i: number, node: any) => {
+      const card = $(node);
+      const hero = card.hasClass("cinema-slide");
+      const primary = hero
+        ? card.find("a.button-light, a.button-glass").first()
+        : card.find("a.poster-art").first();
+      const caption = card.find(".poster-caption a").first();
+      const anchor = primary.length ? primary : caption.length ? caption :
+        card.find("a[href*='/movie/'], a[href*='/series/']").first();
+      addPost(card, anchor, String(anchor.attr("href") || "").trim(), hero);
     });
 
-    // ── Fallback 1: hero slides ──
-    if (posts.length === 0) {
-      console.log("[MultiMovies] No poster-card found, trying hero slides...");
-      $("article.cinema-slide").each((_: number, element: any) => {
-        const slide = $(element);
-        const linkA = slide.find("a.button-light, a.button-glass").first();
-        const rawHref = linkA.attr("href");
-        if (!rawHref || !isContentLink(rawHref)) return;
-
-        const link = resolveUrl(rawHref, baseUrl);
-        if (!link || posts.some((p) => normaliseContentLink(p.link) === normaliseContentLink(link))) return;
-
-        const img = slide.find("img.cinema-backdrop").first();
-        const title = normaliseTitle(
-          slide.find("h1").first().text() || img.attr("alt") || "",
-        );
-        if (!title) return;
-
-        const image = resolveImageUrl(getPosterSrc(img, slide), baseUrl);
-        posts.push({ title, link, image });
+    // Newer templates may use plain article cards; inspect once if needed.
+    if (!result.length) {
+      $("article, .result-item, .item").each((_i: number, node: any) => {
+        const card = $(node);
+        const anchor = card.find("a[href*='/movie/'], a[href*='/series/']").first();
+        if (anchor.length) addPost(card, anchor, String(anchor.attr("href") || "").trim());
       });
     }
 
-    // ── Fallback 2: generic selector ──
-    if (posts.length === 0) {
-      console.log("[MultiMovies] Trying generic fallback selector...");
-      $("article, .poster-card, .item").each((_: number, element: any) => {
-        const card = $(element);
-        const rawHref = card.find("a[href]").first().attr("href");
-        if (!rawHref || !isContentLink(rawHref)) return;
-
-        const link = resolveUrl(rawHref, baseUrl);
-        if (!link || posts.some((p) => normaliseContentLink(p.link) === normaliseContentLink(link))) return;
-
-        const img = card.find("img").first();
-        const title = normaliseTitle(
-          card.find("h1, h2, h3, .poster-caption a").first().text() ||
-            img.attr("alt") ||
-            "",
-        );
-        if (!title) return;
-
-        const image = resolveImageUrl(getPosterSrc(img, card), baseUrl);
-        posts.push({ title, link, image });
-      });
-    }
-
-    if (posts.length === 0) {
+    // Last-resort flat links reuse the same parsed DOM; never fetch the same
+    // page a second time just because a CSS class changed.
+    if (!result.length) {
       $("a[href*='/movie/'], a[href*='/series/']").each((_i: number, node: any) => {
         const anchor = $(node);
-        const rawHref = String(anchor.attr("href") || "");
-        const link = resolveUrl(rawHref, baseUrl);
-        if (!rawHref || !link || !/\/(movie|series)\//i.test(new URL(link).pathname)) return;
-        if (posts.some((p) => normaliseContentLink(p.link) === normaliseContentLink(link))) return;
         const card = anchor.closest("article, li, .item, .card, .poster, div");
-        const img = anchor.find("img").first().length ? anchor.find("img").first() : card.find("img").first();
-        const title = normaliseTitle(anchor.attr("title") || anchor.text() || img.attr("alt") || "");
-        if (title) posts.push({ title, link, image: resolveImageUrl(getPosterSrc(img, card), baseUrl) });
+        addPost(card.length ? card : anchor, anchor, String(anchor.attr("href") || "").trim());
       });
     }
-    if (posts.length === 0) {
-      const fallback = new URL(urlObject.href);
-      try {
-        const retry = await axios.get(fallback.href, {
-          headers: { ...headers, Referer: baseUrl },
-          signal,
-          timeout: 12000,
-          maxRedirects: 5,
-        });
-        if (retry.status < 200 || retry.status >= 300) {
-          throw new Error(`HTTP ${retry.status}`);
-        }
-        const $fallback = cheerio.load(String(retry.data || ""));
-        $fallback("a[href*='/movie/'], a[href*='/series/']").each((_i: number, node: any) => {
-          const anchor = $fallback(node);
-          const rawHref = String(anchor.attr("href") || "");
-          const link = resolveUrl(rawHref, baseUrl);
-          if (!rawHref || !link || !/\/(movie|series)\//i.test(new URL(link).pathname)) return;
-          if (posts.some((p) => normaliseContentLink(p.link) === normaliseContentLink(link))) return;
-          const card = anchor.closest("article, li, .item, .card, .poster, div");
-          const img = anchor.find("img").first().length ? anchor.find("img").first() : card.find("img").first();
-          const title = normaliseTitle(anchor.attr("title") || anchor.text() || img.attr("alt") || "");
-          if (title) posts.push({ title, link, image: resolveUrl(getPosterSrc(img, card), baseUrl) });
-        });
-      } catch (error: any) { console.warn("[MultiMovies] listing fallback failed:", error?.message || error); }
-    }
 
-    console.log(`[MultiMovies] Found ${posts.length} posts for ${route}`);
-    return posts.slice(0, 100);
+    console.log("[MultiMovies] Found " + result.length + " posts for " + route);
+    return result.slice(0, 100);
   } catch (error) {
     throwProviderError("MultiMovies", "posts", error);
   }
