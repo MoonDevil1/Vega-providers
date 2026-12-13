@@ -4,6 +4,7 @@ const { getPosts, getSearchPosts, parsePlaylist, playlistUrl } = require("../dis
 const { getMeta } = require("../dist/livetgtv/meta.js");
 const { getEpisodes } = require("../dist/livetgtv/episodes.js");
 const { getStream } = require("../dist/livetgtv/stream.js");
+const { channelImage } = require("../dist/livetgtv/images.js");
 
 const clearKeyId = "0123456789abcdef0123456789abcdef";
 const clearKey = "abcdef0123456789abcdef0123456789";
@@ -52,6 +53,11 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   ], "Desktop home catalog should expose only the two lightweight playlist shelves");
   assert.deepEqual(await genres(), []);
 
+  assert.equal(channelImage("https://logos.example/channel.png"), "https://logos.example/channel.png");
+  assert.equal(channelImage(""), "https://www.jio.com/favicon.ico", "missing logos should use the JioTV Plus fallback");
+  assert.equal(channelImage("not-a-url"), "https://www.jio.com/favicon.ico", "invalid logos should use the fallback");
+  assert.equal(channelImage("javascript:alert(1)"), "https://www.jio.com/favicon.ico", "non-http image URLs must be rejected");
+
   const parsed = parsePlaylist(playlist);
   assert.equal(parsed.length, 6);
   assert.equal(parsed[0].title, "Star Sports Select 1 HD");
@@ -77,6 +83,8 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.equal(posts[0].image, "https://logos.example/star.png");
   assert.equal(posts[0].tag, "Sports");
   assert.equal(posts[0].cornerTag, "LIVE");
+  assert.equal(posts.find((item) => item.title === "Kids Protected").image, "https://www.jio.com/favicon.ico",
+    "channel cards without a playlist logo should use the same fallback as JioTV Plus");
 
   const sports = await getPosts({ filter: "category:Sports", providerContext: mock.context });
   assert.deepEqual(sports.map((item) => item.title), ["Star Sports Select 1 HD"]);
@@ -109,6 +117,8 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   const allEpisodes = await getEpisodes({ url: meta.linkList[1].episodesLink, providerContext: mock.context });
   assert.equal(allEpisodes.length, 5);
   assert.equal(allEpisodes[0].title, "Star Sports Select 1 HD");
+  assert.equal(allEpisodes.find((item) => item.title === "Kids Protected").image, "https://www.jio.com/favicon.ico",
+    "channel selector entries without a playlist logo should also use the fallback");
 
   const streams = await getStream({ link: posts[0].link, type: "movie", providerContext: mock.context });
   assert.equal(streams.length, 2, "duplicate channel records should remain selectable as alternative sources");
