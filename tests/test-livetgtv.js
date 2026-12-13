@@ -136,7 +136,7 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.ok(mock.calls.every((call) => call.url === playlistUrl));
 
   const paginationPlaylist = "#EXTM3U\n" + Array.from({ length: 12 }, (_item, index) =>
-    '#EXTINF:-1 tvg-id="page.' + index + '" group-title="Pagination",Pagination Channel ' + (index + 1) +
+    '#EXTINF:-1 tvg-id="page.' + index + '" tvg-logo="https://logos.example/page-' + (index + 1) + '.png" group-title="Pagination",Pagination Channel ' + (index + 1) +
     "\nhttps://cdn.example/live/pagination/" + index + ".m3u8",
   ).join("\n");
   const metadataStore = new Map();
