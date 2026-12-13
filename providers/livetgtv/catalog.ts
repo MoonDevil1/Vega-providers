@@ -91,9 +91,10 @@ async function getCatalogValues(params?: CatalogParams): Promise<CatalogValues |
 // Keep the home page lightweight: these filters are resolved against the full
 // playlist by getPosts. Do not download or parse the entire M3U during catalog
 // discovery; Desktop's QuickJS catalog execution has a strict CPU budget.
-export async function catalog(_params?: CatalogParams): Promise<Catalog[]> {
+// Two playlist-backed home shelves keep initial Desktop catalog work small.
+// All other playlist groups remain available in channel metadata/selection.
+export function catalog(): Catalog[] {
   return [
-    { title: "All Channels", filter: "all" },
     { title: "Movies", filter: "category:Movies" },
     { title: "Kids", filter: "category:Kids" },
   ];
