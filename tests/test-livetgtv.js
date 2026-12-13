@@ -74,7 +74,7 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   const posts = await getPosts({ filter: "all", page: 1, providerContext: mock.context });
   assert.equal(posts.length, 5, "duplicate playlist records should produce one channel tile");
   assert.equal(posts[0].title, "Star Sports Select 1 HD");
-  assert.equal(posts[0].image, "https://images.weserv.nl/?url=" + encodeURIComponent("https://logos.example/star.png") + "&w=400&h=300&fit=contain");
+  assert.equal(posts[0].image, "https://logos.example/star.png");
   assert.equal(posts[0].tag, "Sports");
   assert.equal(posts[0].cornerTag, "LIVE");
 
@@ -98,7 +98,7 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
 
   const meta = await getMeta({ link: posts[0].link, providerContext: mock.context });
   assert.equal(meta.title, "Star Sports Select 1 HD");
-  assert.equal(meta.image, "https://images.weserv.nl/?url=" + encodeURIComponent("https://logos.example/star.png") + "&w=400&h=300&fit=contain");
+  assert.equal(meta.image, "https://logos.example/star.png");
   assert.equal(meta.poster, meta.image);
   assert.equal(meta.linkList[0].title, "Now Playing");
   assert.equal(meta.linkList[1].title, "All Channels");
@@ -136,7 +136,7 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.ok(mock.calls.every((call) => call.url === playlistUrl));
 
   const paginationPlaylist = "#EXTM3U\n" + Array.from({ length: 12 }, (_item, index) =>
-    '#EXTINF:-1 tvg-id="page.' + index + '" group-title="Pagination",Pagination Channel ' + (index + 1) +
+    '#EXTINF:-1 tvg-id="page.' + index + '" tvg-logo="https://logos.example/page-' + (index + 1) + '.png" group-title="Pagination",Pagination Channel ' + (index + 1) +
     "\nhttps://cdn.example/live/pagination/" + index + ".m3u8",
   ).join("\n");
   const metadataStore = new Map();
@@ -158,6 +158,7 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.equal(firstTenChannels.length, 10, "LiveTGTV should return ten channels per page");
   assert.equal(nextChannels.length, 2, "LiveTGTV should return remaining channels on the next page");
   assert.equal(nextChannels[0].title, "Pagination Channel 11");
+  assert.equal(nextChannels[0].image, "https://logos.example/page-11.png", "scrolled channel pages should expose their original logo URLs");
   const cachedMock = makeContext(paginationPlaylist, kvStore);
   const cachedChannels = await getPosts({
     filter: "category:Pagination",
