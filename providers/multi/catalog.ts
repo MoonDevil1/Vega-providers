@@ -1,7 +1,6 @@
 // Keep the MultiMovies home page focused on the two canonical library pages.
 // Episode previews and legacy recommendation shelves are not home categories.
 export const genres = [
-  { title: "Latest Episodes", filter: "episodes" },
   { title: "Trending", filter: "trending" },
   { title: "Bollywood Movies", filter: "genre/bollywood-movies" },
   { title: "Hollywood", filter: "genre/hollywood" },
