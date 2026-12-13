@@ -27,6 +27,7 @@ type ChannelCache = { time: number; items: Channel[]; categories: string[]; lang
 type StoredChannelCache = Omit<ChannelCache, "time"> & { expiresAt: number };
 const cache = new WeakMap<ProviderContext, ChannelCache>();
 const pending = new WeakMap<ProviderContext, Promise<ChannelCache>>();
+let refreshSequence = 0;
 
 function clean(value: unknown): string {
   return String(value ?? "").trim();
@@ -286,11 +287,18 @@ async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh
       }
     }
 
-    const response = await context.axios.get(playlistUrl, {
+    // Stream keys can rotate while channel metadata remains stable. Add a unique
+    // query value only for playback refreshes so intermediary caches cannot reuse
+    // an earlier playlist response. Browsing continues to use the stable URL/cache.
+    const requestUrl = forceRefresh
+      ? playlistUrl + (playlistUrl.includes("?") ? "&" : "?") +
+        "_vega_refresh=" + Date.now() + "-" + (++refreshSequence)
+      : playlistUrl;
+    const response = await context.axios.get(requestUrl, {
       headers: {
         ...context.commonHeaders,
         Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
-        "Cache-Control": "no-cache",
+        "Cache-Control": forceRefresh ? "no-cache, no-store, max-age=0" : "no-cache",
         Pragma: "no-cache",
       },
       responseType: "text", timeout: 30000, maxRedirects: 5,
