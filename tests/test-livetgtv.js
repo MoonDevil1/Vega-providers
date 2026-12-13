@@ -162,5 +162,26 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.equal(cachedChannels.length, 10);
   assert.equal(cachedMock.calls.length, 0,
     "channel metadata should be reused from the provider key-value store");
+
+  const abortMock = makeContext();
+  const catalogAbort = new AbortController();
+  const catalogRequest = catalog({ signal: catalogAbort.signal, providerContext: abortMock.context });
+  catalogAbort.abort();
+  await catalogRequest;
+  assert.equal(abortMock.calls[0].config.signal, undefined,
+    "a canceled catalog consumer must not abort the shared playlist request");
+
+  const postsAbortMock = makeContext();
+  const postsAbort = new AbortController();
+  const postsRequest = getPosts({
+    filter: "category:Sports",
+    page: 1,
+    signal: postsAbort.signal,
+    providerContext: postsAbortMock.context,
+  });
+  postsAbort.abort();
+  await postsRequest;
+  assert.equal(postsAbortMock.calls[0].config.signal, undefined,
+    "a canceled category consumer must not abort the shared playlist request");
   console.log("LiveTGTV TG Hub tests passed: full playlist parsing, semicolon-safe headers, ClearKey, duplicate channel grouping, alternative sources, artwork, categories, search, channel selector and fresh playback lookup.");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

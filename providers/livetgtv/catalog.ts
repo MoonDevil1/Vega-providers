@@ -63,7 +63,6 @@ async function getCatalogValues(params?: CatalogParams): Promise<CatalogValues |
       responseType: "text",
       timeout: 30000,
       maxRedirects: 5,
-      ...(params?.signal ? { signal: params.signal } : {}),
     });
     const text = typeof response.data === "string" ? response.data : String(response.data ?? "");
     if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {

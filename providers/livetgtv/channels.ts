@@ -292,7 +292,7 @@ async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh
         Pragma: "no-cache",
       },
       responseType: "text", timeout: 30000, maxRedirects: 5,
-      ...(signal ? { signal } : {}),
+      ...(forceRefresh && signal ? { signal } : {}),
     });
     const text = typeof response.data === "string" ? response.data : String(response.data ?? "");
     if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
