@@ -87,7 +87,7 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
 
   const catalogCallsBefore = mock.calls.length;
   const home = await catalog({ providerContext: mock.context });
-  assert.deepEqual(home.map((item) => item.title), ["All Channels", "Movies", "Kids"]);
+  assert.deepEqual(home.map((item) => item.title), ["Movies", "Kids"]);
   assert.equal(mock.calls.length, catalogCallsBefore,
     "home catalog discovery must not download or parse the full playlist");
   const languageCatalog = await genres({ providerContext: mock.context });
