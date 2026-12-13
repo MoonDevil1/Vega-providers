@@ -85,11 +85,13 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
 
   const catalogCallsBefore = mock.calls.length;
   const home = await catalog({ providerContext: mock.context });
-  assert.deepEqual(home.map((item) => item.title), ["All Channels", "Entertainment", "Kids", "Movies", "News", "Sports"]);
+  assert.deepEqual(home.map((item) => item.title), ["All Channels", "Movies", "Kids"]);
+  assert.equal(mock.calls.length, catalogCallsBefore,
+    "home catalog discovery must not download or parse the full playlist");
   const languageCatalog = await genres({ providerContext: mock.context });
   assert.deepEqual(languageCatalog.map((item) => item.title), ["English", "Hindi"]);
   assert.equal(mock.calls.length - catalogCallsBefore, 1,
-    "catalog and genres should share one playlist request");
+    "the full language filter list should still be derived from the playlist");
 
   const meta = await getMeta({ link: posts[0].link, providerContext: mock.context });
   assert.equal(meta.title, "Star Sports Select 1 HD");
