@@ -205,6 +205,22 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.equal(nextChannels.length, 2, "LiveTGTV should return remaining channels on the next page");
   assert.equal(nextChannels[0].title, "Pagination Channel 11");
   assert.equal(nextChannels[0].image, "https://logos.example/page-11.png", "scrolled channel pages should expose their original logo URLs");
+  assert.equal(paginationMock.calls.length, 1,
+    "loading the next page should reuse the compact metadata index instead of downloading the playlist again");
+
+  const memoryCacheMock = makeContext(paginationPlaylist);
+  const originalNow = Date.now;
+  let fakeNow = originalNow();
+  try {
+    Date.now = () => fakeNow;
+    await getPosts({ filter: "category:Pagination", page: 1, providerContext: memoryCacheMock.context });
+    fakeNow += 60 * 1000;
+    await getPosts({ filter: "category:Pagination", page: 2, providerContext: memoryCacheMock.context });
+  } finally {
+    Date.now = originalNow;
+  }
+  assert.equal(memoryCacheMock.calls.length, 1,
+    "the in-memory metadata index should remain reusable between pages for five minutes even without KV storage");
   const cachedMock = makeContext(paginationPlaylist, kvStore);
   const cachedChannels = await getPosts({
     filter: "category:Pagination",
