@@ -127,5 +127,5 @@ export async function resolveChannelRecords(
   providerContext: ProviderContext,
   signal?: AbortSignal,
 ): Promise<Channel[]> {
-  return findPlaylistChannels(id, providerContext, signal, true);
+  return findPlaylistChannels(id, providerContext, signal);
 }
