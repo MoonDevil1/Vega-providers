@@ -28,7 +28,7 @@ export async function getMeta({ link, providerContext, signal }: {
     synopsis: [channel.category, channel.language, channel.tvgId].filter(Boolean).join(" • ") || "Live TV channel",
     imdbId: "",
     type: "series",
-    tags: Array.from(new Set(["Live TV", ...channel.tags])),
+    tags: Array.from(new Set(["Live TV", channel.category, channel.language].filter(Boolean))),
     linkList,
     webUrl: channel.url,
   };
