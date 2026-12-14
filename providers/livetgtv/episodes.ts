@@ -28,7 +28,7 @@ export async function getEpisodes({ url, providerContext, signal }: {
   return ordered.map((item) => ({
     title: item.name,
     link: channelLink(item.id),
-    image: channelImage(item.logo),
+    image: channelImage(item.logo, "card"),
     description: [item.category, item.language, item.tvgId].filter(Boolean).join(" • ") || "Live TV",
   }));
 }
