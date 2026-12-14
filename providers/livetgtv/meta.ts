@@ -1,5 +1,6 @@
 import { Info, Link, ProviderContext } from "../types";
-import { channelId, channelLink, findChannel, categories as getCategories } from "./channels";
+import { channelId, channelLink } from "./channels";
+import { getChannelCategories, getChannelRecord } from "./api";
 import { channelImage } from "./images";
 
 export async function getMeta({ link, providerContext, signal }: {
@@ -7,13 +8,13 @@ export async function getMeta({ link, providerContext, signal }: {
 }): Promise<Info> {
   const id = channelId(link);
   const [channel, allCategories] = await Promise.all([
-    findChannel(id, providerContext, signal),
-    getCategories(providerContext, signal),
+    getChannelRecord(providerContext, id),
+    getChannelCategories(providerContext),
   ]);
   if (!channel) throw new Error("LiveTGTV: channel is no longer present in the TG Hub playlist");
 
   const linkList: Link[] = [
-    { title: "Now Playing", directLinks: [{ title: channel.title, link: channelLink(channel.id), type: "series" }] },
+    { title: "Now Playing", directLinks: [{ title: channel.name, link: channelLink(channel.id), type: "series" }] },
     { title: "All Channels", episodesLink: "channels|all|" + encodeURIComponent(channel.id) },
     ...allCategories.map((category) => ({
       title: category,
@@ -22,14 +23,13 @@ export async function getMeta({ link, providerContext, signal }: {
   ];
 
   return {
-    title: channel.title,
-    image: channelImage(channel.image),
-    poster: channelImage(channel.image),
+    title: channel.name,
+    image: channelImage(channel.logo),
+    poster: channelImage(channel.logo),
     synopsis: [channel.category, channel.language, channel.tvgId].filter(Boolean).join(" • ") || "Live TV channel",
     imdbId: "",
     type: "series",
     tags: Array.from(new Set(["Live TV", channel.category, channel.language].filter(Boolean))),
     linkList,
-    webUrl: channel.url,
   };
 }
