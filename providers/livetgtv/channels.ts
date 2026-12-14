@@ -24,7 +24,7 @@ export interface Channel {
 export type ChannelSummary = Pick<
   Channel,
   "id" | "title" | "category" | "language" | "image" | "tvgId"
->;
+> & { groups: string[] };
 
 type ChannelCache = { time: number; items: Channel[]; categories: string[]; languages: string[] };
 const cache = new WeakMap<ProviderContext, ChannelCache>();
@@ -64,6 +64,7 @@ function compactSummaries(items: ChannelSummary[]): ChannelSummary[] {
   return items.map((item) => ({
     id: item.id, title: item.title, category: item.category,
     language: item.language, image: item.image, tvgId: item.tvgId,
+    groups: Array.from(new Set([...(item.groups || []), item.category].map(clean).filter(Boolean))),
   }));
 }
 
@@ -250,12 +251,14 @@ export function parsePlaylistSummaries(text: string, baseUrl = playlistUrl): Cha
         language: clean(attrs["tvg-language"] || attrs.language),
         image: summaryLogo(attrs["tvg-logo"] || attrs.logo || "", baseUrl),
         tvgId,
+        groups: [clean(attrs["group-title"]) || "Other"],
       };
       continue;
     }
     if (!pending) continue;
     if (/^#EXTGRP:/i.test(line)) {
       pending.category = clean(line.slice(line.indexOf(":") + 1)) || pending.category;
+      pending.groups = [pending.category];
     } else if (!line.startsWith("#")) {
       const pipe = line.indexOf("|");
       const url = (pipe < 0 ? line : line.slice(0, pipe)).trim();
@@ -503,7 +506,8 @@ export async function channelSummaries(context: ProviderContext): Promise<Channe
 
 export async function channelSummariesByCategory(category: string, context: ProviderContext): Promise<ChannelSummary[]> {
   const value = normalize(category);
-  return (await channelSummaries(context)).filter((item) => normalize(item.category) === value);
+  return (await channelSummaries(context)).filter((item) =>
+    (item.groups || [item.category]).some((group) => normalize(group) === value));
 }
 
 export async function channelSummariesByLanguage(language: string, context: ProviderContext): Promise<ChannelSummary[]> {
@@ -529,7 +533,7 @@ export async function refreshChannels(context: ProviderContext, signal?: AbortSi
 }
 export async function categories(context?: ProviderContext, signal?: AbortSignal): Promise<string[]> {
   if (!context) return [];
-  return Array.from(new Set((await channelSummaries(context)).map((item) => item.category))).sort();
+  return Array.from(new Set((await channelSummaries(context)).flatMap((item) => item.groups || [item.category]))).sort();
 }
 export async function languages(context?: ProviderContext, signal?: AbortSignal): Promise<string[]> {
   if (!context) return [];
