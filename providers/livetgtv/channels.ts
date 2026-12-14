@@ -376,8 +376,7 @@ async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh
       headers: {
         ...context.commonHeaders,
         Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
-        "Cache-Control": "no-cache",
-        Pragma: "no-cache",
+        ...(forceRefresh ? { "Cache-Control": "no-cache", Pragma: "no-cache" } : {}),
       },
       responseType: "text", timeout: 30000, maxRedirects: 5,
       ...(forceRefresh && signal ? { signal } : {}),
@@ -420,30 +419,43 @@ async function loadSummaries(context: ProviderContext): Promise<SummaryCache> {
   if (active) return active;
 
   const request = (async () => {
+    let stale: StoredSummaryCache | undefined;
     if (context.kvStore) {
       try {
         const stored = await context.kvStore.get<StoredSummaryCache>(SUMMARY_KV_CACHE_KEY);
-        if (stored && stored.expiresAt > Date.now() && Array.isArray(stored.items)) {
-          const result = { time: Date.now(), items: stored.items };
-          summaryCache.set(context, result);
-          return result;
+        if (stored && Array.isArray(stored.items)) {
+          if (stored.expiresAt > Date.now()) {
+            const result = { time: Date.now(), items: stored.items };
+            summaryCache.set(context, result);
+            return result;
+          }
+          stale = stored;
         }
       } catch (error) {
         console.warn("[LiveTGTV] Could not read cached channel summaries:", error);
       }
     }
 
-    const response = await context.axios.get(playlistUrl, {
-      headers: {
-        ...context.commonHeaders,
-        Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
-        "Cache-Control": "no-cache",
-        Pragma: "no-cache",
-      },
-      responseType: "text",
-      timeout: 30000,
-      maxRedirects: 5,
-    });
+    let response;
+    try {
+      response = await context.axios.get(playlistUrl, {
+        headers: {
+          ...context.commonHeaders,
+          Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
+        },
+        responseType: "text",
+        timeout: 30000,
+        maxRedirects: 5,
+      });
+    } catch (error) {
+      if (stale?.items.length) {
+        const result = { time: Date.now(), items: stale.items };
+        summaryCache.set(context, result);
+        console.warn("[LiveTGTV] Using saved channel summaries after the playlist request failed:", error);
+        return result;
+      }
+      throw error;
+    }
     const text = typeof response.data === "string" ? response.data : String(response.data ?? "");
     if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
       throw new Error("LiveTGTV: TG Hub did not return a valid M3U playlist");
