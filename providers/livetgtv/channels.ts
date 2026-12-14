@@ -458,31 +458,63 @@ async function loadSummaries(context: ProviderContext): Promise<SummaryCache> {
     }
 
     let response;
-    try {
-      response = await context.axios.get(playlistUrl, {
-        headers: {
-          ...context.commonHeaders,
-          Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
-        },
-        responseType: "text",
-        timeout: 60000,
-        maxRedirects: 5,
-      });
-    } catch (error) {
+    let requestError: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        response = await context.axios.get(playlistUrl, {
+          headers: {
+            ...context.commonHeaders,
+            Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
+          },
+          responseType: "text",
+          timeout: 60000,
+          maxRedirects: 5,
+        });
+        break;
+      } catch (error) {
+        requestError = error;
+        if (attempt === 0) await new Promise<void>((resolve) => setTimeout(resolve, 400));
+      }
+    }
+    if (!response) {
       if (stale?.items.length) {
         const result = { time: Date.now(), items: stale.items };
         summaryCache.set(context, result);
-        console.warn("[LiveTGTV] Using saved channel summaries after the playlist request failed:", error);
+        console.warn("[LiveTGTV] Using saved channel summaries after playlist retries failed:", requestError);
         return result;
       }
-      throw error;
+      throw requestError;
     }
     const text = typeof response.data === "string" ? response.data : String(response.data ?? "");
     if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
       throw new Error("LiveTGTV: TG Hub did not return a valid M3U playlist");
     }
-    const items = parsePlaylistSummaries(text);
-    if (!items.length) throw new Error("LiveTGTV: TG Hub playlist contains no valid channels");
+    const channels = parsePlaylist(text);
+    if (!channels.length) throw new Error("LiveTGTV: TG Hub playlist contains no valid channels");
+
+    const items: ChannelSummary[] = channels.map(({ id, title, category, language, image, tags, url, tvgId }) => ({
+      id, title, category, language, image, tags, url, tvgId,
+    }));
+    const channelResult: ChannelCache = {
+      time: Date.now(),
+      items: channels,
+      categories: Array.from(new Set(channels.map((item) => item.category))).sort(),
+      languages: Array.from(new Set(channels.map((item) => item.language).filter(Boolean))).sort(),
+    };
+    cache.set(context, channelResult);
+    if (context.kvStore) {
+      try {
+        await context.kvStore.set(KV_CACHE_KEY, {
+          expiresAt: Date.now() + KV_CACHE_MS,
+          items: channelResult.items,
+          categories: channelResult.categories,
+          languages: channelResult.languages,
+        } satisfies StoredChannelCache);
+      } catch (error) {
+        console.warn("[LiveTGTV] Could not cache full channel data:", error);
+      }
+    }
+
     const result = { time: Date.now(), items };
     summaryCache.set(context, result);
     if (context.kvStore) {
