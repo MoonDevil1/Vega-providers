@@ -251,11 +251,6 @@ export function decodeCncId(value: string): any[] {
   return payload && typeof payload === "object" ? [payload] : [];
 }
 
-const CATEGORY_ALIASES: Record<string, string> = {
-  "business news": "Business",
-  "jio darshan": "Devotional",
-};
-
 export function getChannelCategory(meta: BridgeMeta): string {
   const name = String(meta.name || "").trim();
   if (/test\s*\d*/i.test(name)) return "Other";
@@ -270,8 +265,10 @@ export function getChannelCategory(meta: BridgeMeta): string {
     "",
   ).trim();
   if (!raw) return "Other";
-  const normalized = raw.toLowerCase();
-  return CATEGORY_ALIASES[normalized] || raw.replace(/\b\w/g, (letter) => letter.toUpperCase());
+  // Preserve CNCVerse's published category names exactly (e.g. Business News
+  // is a separate shelf from Business). Normalize only case differences.
+  const canonical = FALLBACK_GENRES.find((genre) => genre.toLowerCase() === raw.toLowerCase());
+  return canonical || raw.replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 export async function getCatalogGenres(
