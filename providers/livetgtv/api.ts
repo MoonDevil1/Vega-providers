@@ -2,20 +2,15 @@ import { ProviderContext } from "../types";
 import {
   Channel,
   ChannelSummary,
-  categories as playlistCategories,
   channelSummaries,
-  findChannel as findPlaylistChannel,
   findChannels as findPlaylistChannels,
 } from "./channels";
 
-/**
- * Stable JSON representation of a TG Hub channel.
- * Expiring stream URLs and request headers are deliberately excluded.
- */
 export interface LiveTgChannelRecord {
   id: string;
   name: string;
   category: string;
+  categories: string[];
   language: string;
   logo: string;
   tvgId: string;
@@ -27,95 +22,95 @@ export interface LiveTgChannelQuery {
   search?: string;
 }
 
+export interface LiveTgChannelPage {
+  page: number;
+  pageSize: number;
+  total: number;
+  hasMore: boolean;
+  items: LiveTgChannelRecord[];
+}
+
 function normalize(value: string): string {
   return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 function toRecord(channel: ChannelSummary): LiveTgChannelRecord {
+  const categories = Array.from(new Set([...(channel.groups || []), channel.category].map((item) => String(item || "").trim()).filter(Boolean)));
   return {
     id: channel.id,
     name: channel.title,
-    category: channel.category,
+    category: categories[0] || channel.category || "Other",
+    categories,
     language: channel.language,
     logo: channel.image,
     tvgId: channel.tvgId,
   };
 }
 
-function filterSummaries(items: ChannelSummary[], query: LiveTgChannelQuery): ChannelSummary[] {
-  const category = normalize(query.category || "");
-  const language = normalize(query.language || "");
-  const search = normalize(query.search || "");
-
-  return items.filter((item) => {
-    if (category && normalize(item.category) !== category) return false;
-    if (language && normalize(item.language) !== language) return false;
-    if (search && ![
-      item.title, item.tvgId, item.category, item.language,
-    ].some((value) => normalize(value).includes(search))) return false;
-    return true;
-  });
-}
-
-function uniqueSummaries(items: ChannelSummary[]): ChannelSummary[] {
-  const unique = new Map<string, ChannelSummary>();
+function uniqueRecords(items: ChannelSummary[]): LiveTgChannelRecord[] {
+  const unique = new Map<string, LiveTgChannelRecord>();
   for (const item of items) {
-    const previous = unique.get(item.id);
-    if (!previous) unique.set(item.id, item);
-    else if (!previous.image && item.image) unique.set(item.id, { ...previous, image: item.image });
+    const next = toRecord(item);
+    const previous = unique.get(next.id);
+    if (!previous) {
+      unique.set(next.id, next);
+      continue;
+    }
+    previous.categories = Array.from(new Set([...previous.categories, ...next.categories]));
+    if (!previous.logo && next.logo) previous.logo = next.logo;
+    if (!previous.language && next.language) previous.language = next.language;
+    if (!previous.tvgId && next.tvgId) previous.tvgId = next.tvgId;
   }
   return Array.from(unique.values());
 }
 
-/** List normalized JSON channel records, optionally filtered by category/language/search. */
+function filterRecords(items: LiveTgChannelRecord[], query: LiveTgChannelQuery): LiveTgChannelRecord[] {
+  const category = normalize(query.category || "");
+  const language = normalize(query.language || "");
+  const search = normalize(query.search || "");
+  return items.filter((item) =>
+    (!category || item.categories.some((value) => normalize(value) === category)) &&
+    (!language || normalize(item.language) === language) &&
+    (!search || normalize(item.name).includes(search) ||
+      normalize(item.tvgId).includes(search) ||
+      item.categories.some((value) => normalize(value).includes(search)) ||
+      normalize(item.language).includes(search)));
+}
+
+/** Load the compact metadata index. Stream URLs and headers are never cached here. */
 export async function getChannelIndex(
   providerContext: ProviderContext,
   query: LiveTgChannelQuery = {},
 ): Promise<LiveTgChannelRecord[]> {
-  return uniqueSummaries(
-    filterSummaries(await channelSummaries(providerContext), query),
-  ).map(toRecord);
+  return filterRecords(uniqueRecords(await channelSummaries(providerContext)), query);
 }
 
-/**
- * Return only the requested metadata page. The source playlist is still downloaded
- * as one document because TG Hub does not currently expose paging or byte ranges,
- * but only this page is converted to JSON records and returned to Vega.
- */
+/** Return only the requested tile batch, matching Zenda's page-based catalogue contract. */
 export async function getChannelPage(
   providerContext: ProviderContext,
   query: LiveTgChannelQuery & { page?: number; pageSize?: number } = {},
-): Promise<{ items: LiveTgChannelRecord[]; page: number; pageSize: number; total: number; hasMore: boolean }> {
+): Promise<LiveTgChannelPage> {
   const page = Math.max(1, Math.floor(query.page || 1));
   const pageSize = Math.max(1, Math.min(40, Math.floor(query.pageSize || 10)));
-  const summaries = await channelSummaries(providerContext);
-  const items = uniqueSummaries(filterSummaries(summaries, query));
-  const offset = (page - 1) * pageSize;
-
-  return {
-    items: items.slice(offset, offset + pageSize).map(toRecord),
-    page,
-    pageSize,
-    total: items.length,
-    hasMore: offset + pageSize < items.length,
-  };
+  const { page: _page, pageSize: _pageSize, ...filters } = query;
+  const filtered = await getChannelIndex(providerContext, filters);
+  const start = (page - 1) * pageSize;
+  const items = filtered.slice(start, start + pageSize);
+  return { page, pageSize, total: filtered.length, hasMore: start + items.length < filtered.length, items };
 }
 
-/** Return one normalized JSON channel record by its stable provider ID. */
 export async function getChannelRecord(
   providerContext: ProviderContext,
   id: string,
 ): Promise<LiveTgChannelRecord | undefined> {
-  const channel = await findPlaylistChannel(id, providerContext);
-  return channel ? toRecord(channel) : undefined;
+  return (await getChannelIndex(providerContext)).find((item) => item.id === id);
 }
 
-/** Return the complete category list currently present in the M3U source. */
+/** Return categories without stream links, preserving groups from duplicate playlist entries. */
 export async function getChannelCategories(providerContext: ProviderContext): Promise<string[]> {
-  return playlistCategories(providerContext);
+  return Array.from(new Set((await getChannelIndex(providerContext)).flatMap((item) => item.categories))).sort();
 }
 
-/** Search the normalized JSON channel index. */
 export async function searchChannelIndex(
   providerContext: ProviderContext,
   search: string,
@@ -123,7 +118,7 @@ export async function searchChannelIndex(
   return getChannelIndex(providerContext, { search });
 }
 
-/** Resolve fresh playlist entries only when a channel is selected for playback. */
+/** Resolve the fresh TG Hub stream entry only when playback is requested. */
 export async function resolveChannelRecords(
   id: string,
   providerContext: ProviderContext,
