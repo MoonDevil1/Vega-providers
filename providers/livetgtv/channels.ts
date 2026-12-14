@@ -32,7 +32,9 @@ const pending = new WeakMap<ProviderContext, Promise<ChannelCache>>();
 
 type SummaryCache = { time: number; items: ChannelSummary[] };
 type StoredSummaryCache = { expiresAt: number; items: ChannelSummary[] };
-const SUMMARY_CACHE_MS = 45 * 1000;
+// Channel metadata is stable; keep the compact index for five minutes. Stream
+// URLs are never stored here and are refreshed independently at playback time.
+const SUMMARY_CACHE_MS = 5 * 60 * 1000;
 const SUMMARY_KV_CACHE_MS = 5 * 60 * 1000;
 const SUMMARY_KV_CACHE_KEY = "channelSummariesV1";
 const summaryCache = new WeakMap<ProviderContext, SummaryCache>();
