@@ -1,10 +1,10 @@
 import { Post, ProviderContext } from "../types";
-import { LiveTgChannelRecord, getChannelIndex, searchChannelIndex } from "./api";
+import { LiveTgChannelRecord, getChannelPage, searchChannelIndex } from "./api";
 import { channelLink } from "./channels";
 import { channelImage } from "./images";
 
 export {
-  getChannelIndex, getChannelRecord, getChannelCategories, searchChannelIndex, resolveChannelRecords,
+  getChannelIndex, getChannelPage, getChannelRecord, getChannelCategories, searchChannelIndex, resolveChannelRecords,
 } from "./api";
 export { parsePlaylist, parsePlaylistSummaries, decodeResponseText, playlistUrl } from "./channels";
 
@@ -27,21 +27,21 @@ function filterValue(filter?: string): { kind: "category" | "language"; value: s
   return value.trim() ? { kind: kind === "language" ? "language" : "category", value: value.trim() } : undefined;
 }
 
-export async function getPosts({ filter, page = 1, providerContext, signal }: {
+export async function getPosts({ filter, page = 1, providerContext }: {
   filter?: string; page?: number; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<Post[]> {
   const selected = filterValue(filter);
-  const items = await getChannelIndex(providerContext, selected
-    ? selected.kind === "language" ? { language: selected.value } : { category: selected.value }
-    : {});
-  const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
-  return items.slice(offset, offset + PAGE_SIZE).map(toPost);
+  const result = await getChannelPage(providerContext, {
+    ...(selected ? selected.kind === "language" ? { language: selected.value } : { category: selected.value } : {}),
+    page,
+    pageSize: PAGE_SIZE,
+  });
+  return result.items.map(toPost);
 }
 
-export async function getSearchPosts({ searchQuery, page = 1, providerContext, signal }: {
+export async function getSearchPosts({ searchQuery, page = 1, providerContext }: {
   searchQuery: string; page?: number; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<Post[]> {
-  const items = await searchChannelIndex(providerContext, searchQuery);
-  const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
-  return items.slice(offset, offset + PAGE_SIZE).map(toPost);
+  const result = await getChannelPage(providerContext, { search: searchQuery, page, pageSize: PAGE_SIZE });
+  return result.items.map(toPost);
 }
