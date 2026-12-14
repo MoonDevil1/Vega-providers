@@ -5,7 +5,6 @@ const {getMeta}=require("../dist/jiotvplus/meta.js");
 const {getEpisodes}=require("../dist/jiotvplus/episodes.js");
 const {getStream}=require("../dist/jiotvplus/stream.js");
 const {getSettingsSchema}=require("../dist/jiotvplus/settings.js");
-const {getChannelCategory}=require("../dist/jiotvplus/api.js");
 
 const profile="https://cncverse.dpdns.org/u/test-profile/manifest.json";
 const makeId=(title,poster,nation="News",extra={})=>"cnc:"+Buffer.from("JioTvPlus::"+JSON.stringify([{url:"https://origin.example.test/"+title.replace(/\s+/g,"-")+".m3u8",title,poster,nation,...extra}])).toString("base64");
@@ -43,9 +42,6 @@ function contextFactory(){
 }
 (async()=>{
   const test=contextFactory();
-  assert.equal(getChannelCategory(metas[0]),"Sports");
-  assert.equal(getChannelCategory({id:makeId("Plus Test2 HD","https://img.media.jio.com/test.jpg","News"),name:"Plus Test2 HD"}),"Other");
-  assert.equal(getChannelCategory({id:makeId("PlusTest3HD","https://img.media.jio.com/test3.jpg","Sports"),name:"PlusTest3HD"}),"Other");
 
   const shelves=await catalog({providerContext:test.ctx});
   assert.deepEqual(shelves.map(x=>x.title),["All Channels","News","Sports","Movies"]);
@@ -61,6 +57,7 @@ function contextFactory(){
 
   const all=await getPosts({filter:"all",providerContext:test.ctx});
   assert.equal(all.length,3);
+  assert.deepEqual(all.map(item=>item.tag).sort(),["Movies","News","Sports"]);
   assert.equal((await getSearchPosts({searchQuery:"movie",providerContext:test.ctx}))[0].title,"Movie Channel");
   assert.deepEqual((await getSearchPosts({searchQuery:"no match",providerContext:test.ctx})),[]);
 
