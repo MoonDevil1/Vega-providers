@@ -41,6 +41,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Sync main before publishing
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -124,4 +129,4 @@ jobs:
           gh release create "$TAG" \
             --target "$(git rev-parse HEAD)" \
             --title "LiveTGTV $LIVETGTV_VERSION + Jio TV Plus $JIOTV_VERSION" \
-            --notes "LiveTGTV now uses a compact metadata-only cached catalogue and resolves current TG Hub playlist entries on channel selection. Jio TV Plus is unchanged. Bundles are generated and validated by this workflow."
+            --notes "LiveTGTV reuses a short-lived TG Hub playlist response for playback while keeping persistent cache metadata-only. Jio TV Plus now assigns channels to the correct shelves from their encoded category metadata. Bundles are generated and validated by this workflow."
