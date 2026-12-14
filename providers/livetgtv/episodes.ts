@@ -1,5 +1,6 @@
 import { EpisodeLink, ProviderContext } from "../types";
-import { channelLink, channelSummaries, channelSummariesByCategory, ChannelSummary } from "./channels";
+import { LiveTgChannelRecord, getChannelIndex } from "./api";
+import { channelLink } from "./channels";
 import { channelImage } from "./images";
 
 function parseSelection(value: string): { category?: string; currentId: string } {
@@ -20,21 +21,14 @@ export async function getEpisodes({ url, providerContext, signal }: {
   url: string; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<EpisodeLink[]> {
   const { category, currentId } = parseSelection(url);
-  const items = category
-    ? await channelSummariesByCategory(category, providerContext)
-    : await channelSummaries(providerContext);
-  const unique = new Map<string, ChannelSummary>();
-  for (const item of items) {
-    const previous = unique.get(item.id);
-    if (!previous || (!previous.image && item.image)) unique.set(item.id, item);
-  }
-  const ordered = Array.from(unique.values()).sort((a, b) =>
+  const items: LiveTgChannelRecord[] = await getChannelIndex(providerContext, category ? { category } : {});
+  const ordered = items.sort((a, b) =>
     a.id === currentId ? -1 : b.id === currentId ? 1 : 0,
   );
   return ordered.map((item) => ({
-    title: item.title,
+    title: item.name,
     link: channelLink(item.id),
-    image: channelImage(item.image),
+    image: channelImage(item.logo),
     description: [item.category, item.language, item.tvgId].filter(Boolean).join(" • ") || "Live TV",
   }));
 }
