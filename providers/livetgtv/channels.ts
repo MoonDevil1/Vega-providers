@@ -27,8 +27,10 @@ export type ChannelSummary = Pick<
 > & { groups: string[] };
 
 type ChannelCache = { time: number; items: Channel[]; categories: string[]; languages: string[] };
+type PlaylistTextCache = { time: number; text: string };
 const cache = new WeakMap<ProviderContext, ChannelCache>();
 const pending = new WeakMap<ProviderContext, Promise<ChannelCache>>();
+const playlistTextCache = new WeakMap<ProviderContext, PlaylistTextCache>();
 
 type SummaryCache = { time: number; items: ChannelSummary[] };
 type StoredSummaryCache = { expiresAt: number; items: ChannelSummary[] };
@@ -480,17 +482,9 @@ async function loadSummaries(context: ProviderContext): Promise<SummaryCache> {
     const items = compactSummaries(parsePlaylistSummaries(text));
     if (!items.length) throw new Error("LiveTGTV: TG Hub playlist contains no valid channels");
 
-    // Reuse the same response for playback during the short in-memory TTL.
-    // Only compact summaries are persisted; stream URLs and headers stay in memory.
-    const streamItems = parsePlaylist(text);
-    if (streamItems.length) {
-      cache.set(context, {
-        time: Date.now(),
-        items: streamItems,
-        categories: Array.from(new Set(streamItems.map((item) => item.category))).sort(),
-        languages: Array.from(new Set(streamItems.map((item) => item.language).filter(Boolean))).sort(),
-      });
-    }
+    // Keep the source response briefly in memory. Playback parses only the
+    // selected channel from it; persistent storage contains metadata only.
+    playlistTextCache.set(context, { time: Date.now(), text });
 
     const result = { time: Date.now(), items };
     summaryCache.set(context, result);
@@ -558,6 +552,10 @@ export function channelId(link: string): string {
 }
 export async function findChannels(id: string, context: ProviderContext, signal?: AbortSignal, forceRefresh = false): Promise<Channel[]> {
   if (!forceRefresh) {
+    const savedPlaylist = playlistTextCache.get(context);
+    if (savedPlaylist && Date.now() - savedPlaylist.time < CACHE_MS) {
+      return parsePlaylist(savedPlaylist.text, playlistUrl, id);
+    }
     const items = await channels(context, signal);
     const exact = items.filter((item) => item.id === id);
     if (exact.length) return exact;
