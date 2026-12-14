@@ -28,9 +28,36 @@ export type ChannelSummary = Pick<
 
 type ChannelCache = { time: number; items: Channel[]; categories: string[]; languages: string[] };
 type PlaylistTextCache = { time: number; text: string };
+const PLAYLIST_TEXT_CACHE_KEY = "__vegaLiveTgPlaylistTextCacheV1";
+type CachedPlaylistContext = ProviderContext & { [key: string]: any };
 const cache = new WeakMap<ProviderContext, ChannelCache>();
 const pending = new WeakMap<ProviderContext, Promise<ChannelCache>>();
 const playlistTextCache = new WeakMap<ProviderContext, PlaylistTextCache>();
+
+// Each provider method is built as a separate bundle. Store this short-lived
+// response on the shared ProviderContext so the catalogue and stream bundles
+// can reuse it without persisting stream URLs in KV storage.
+function savePlaylistText(context: ProviderContext, text: string): void {
+  const value = { time: Date.now(), text };
+  playlistTextCache.set(context, value);
+  try {
+    Object.defineProperty(context, PLAYLIST_TEXT_CACHE_KEY, {
+      configurable: true, enumerable: false, writable: true, value,
+    });
+  } catch { /* Frozen contexts retain the local WeakMap fallback. */ }
+}
+
+function getFreshPlaylistText(context: ProviderContext): PlaylistTextCache | undefined {
+  const cached = (context as CachedPlaylistContext)[PLAYLIST_TEXT_CACHE_KEY] as PlaylistTextCache | undefined;
+  const value = cached || playlistTextCache.get(context);
+  if (!value) return undefined;
+  if (Date.now() - value.time >= CACHE_MS) {
+    playlistTextCache.delete(context);
+    try { delete (context as CachedPlaylistContext)[PLAYLIST_TEXT_CACHE_KEY]; } catch { /* Ignore immutable contexts. */ }
+    return undefined;
+  }
+  return value;
+}
 
 type SummaryCache = { time: number; items: ChannelSummary[] };
 type StoredSummaryCache = { expiresAt: number; items: ChannelSummary[] };
@@ -402,6 +429,7 @@ async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh
     }
     const items = parsePlaylist(text);
     if (!items.length) throw new Error("LiveTGTV: TG Hub playlist contains no valid channels");
+    savePlaylistText(context, text);
     const result = {
       time: Date.now(), items,
       categories: Array.from(new Set(items.map((item) => item.category))).sort(),
@@ -482,9 +510,9 @@ async function loadSummaries(context: ProviderContext): Promise<SummaryCache> {
     const items = compactSummaries(parsePlaylistSummaries(text));
     if (!items.length) throw new Error("LiveTGTV: TG Hub playlist contains no valid channels");
 
-    // Keep the source response briefly in memory. Playback parses only the
-    // selected channel from it; persistent storage contains metadata only.
-    playlistTextCache.set(context, { time: Date.now(), text });
+    // Keep the source response briefly in provider memory. Playback parses
+    // only the selected channel; persistent storage contains metadata only.
+    savePlaylistText(context, text);
 
     const result = { time: Date.now(), items };
     summaryCache.set(context, result);
@@ -552,10 +580,8 @@ export function channelId(link: string): string {
 }
 export async function findChannels(id: string, context: ProviderContext, signal?: AbortSignal, forceRefresh = false): Promise<Channel[]> {
   if (!forceRefresh) {
-    const savedPlaylist = playlistTextCache.get(context);
-    if (savedPlaylist && Date.now() - savedPlaylist.time < CACHE_MS) {
-      return parsePlaylist(savedPlaylist.text, playlistUrl, id);
-    }
+    const savedPlaylist = getFreshPlaylistText(context);
+    if (savedPlaylist) return parsePlaylist(savedPlaylist.text, playlistUrl, id);
     const items = await channels(context, signal);
     const exact = items.filter((item) => item.id === id);
     if (exact.length) return exact;
