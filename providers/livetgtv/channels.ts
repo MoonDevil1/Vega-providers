@@ -351,6 +351,7 @@ export function parsePlaylist(text: string, baseUrl = playlistUrl, targetId?: st
 
 async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh = false): Promise<ChannelCache> {
   const cached = cache.get(context);
+  let stale: StoredChannelCache | undefined;
   if (!forceRefresh && cached && Date.now() - cached.time < CACHE_MS) return cached;
   const inFlight = !forceRefresh ? pending.get(context) : undefined;
   if (inFlight) return inFlight;
@@ -358,6 +359,7 @@ async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh
     if (!forceRefresh && context.kvStore) {
       try {
         const stored = await context.kvStore.get<StoredChannelCache>(KV_CACHE_KEY);
+        if (stored && Array.isArray(stored.items)) stale = stored;
         if (stored && stored.expiresAt > Date.now() && Array.isArray(stored.items)) {
           const result = {
             time: Date.now(), items: stored.items,
@@ -372,15 +374,34 @@ async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh
       }
     }
 
-    const response = await context.axios.get(playlistUrl, {
-      headers: {
-        ...context.commonHeaders,
-        Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
-        ...(forceRefresh ? { "Cache-Control": "no-cache", Pragma: "no-cache" } : {}),
-      },
-      responseType: "text", timeout: 30000, maxRedirects: 5,
-      ...(forceRefresh && signal ? { signal } : {}),
-    });
+    let response;
+    try {
+      response = await context.axios.get(playlistUrl, {
+        headers: {
+          ...context.commonHeaders,
+          Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
+          ...(forceRefresh ? { "Cache-Control": "no-cache", Pragma: "no-cache" } : {}),
+        },
+        responseType: "text", timeout: 60000, maxRedirects: 5,
+        ...(forceRefresh && signal ? { signal } : {}),
+      });
+    } catch (error) {
+      if (cached?.items.length) {
+        console.warn("[LiveTGTV] Using in-memory channel data after playlist request failed:", error);
+        return cached;
+      }
+      if (stale?.items.length) {
+        const result = {
+          time: Date.now(), items: stale.items,
+          categories: Array.isArray(stale.categories) ? stale.categories : [],
+          languages: Array.isArray(stale.languages) ? stale.languages : [],
+        };
+        cache.set(context, result);
+        console.warn("[LiveTGTV] Using saved channel data after playlist request failed:", error);
+        return result;
+      }
+      throw error;
+    }
     const text = typeof response.data === "string" ? response.data : String(response.data ?? "");
     if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
       throw new Error("LiveTGTV: TG Hub did not return a valid M3U playlist");
@@ -444,7 +465,7 @@ async function loadSummaries(context: ProviderContext): Promise<SummaryCache> {
           Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
         },
         responseType: "text",
-        timeout: 30000,
+        timeout: 60000,
         maxRedirects: 5,
       });
     } catch (error) {
@@ -547,7 +568,7 @@ export async function findChannels(id: string, context: ProviderContext, signal?
       Pragma: "no-cache",
     },
     responseType: "text",
-    timeout: 30000,
+    timeout: 60000,
     maxRedirects: 5,
     ...(signal ? { signal } : {}),
   });
