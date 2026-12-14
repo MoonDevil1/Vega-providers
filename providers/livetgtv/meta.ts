@@ -24,12 +24,12 @@ export async function getMeta({ link, providerContext, signal }: {
 
   return {
     title: channel.name,
-    image: channelImage(channel.logo),
-    poster: channelImage(channel.logo),
+    image: channelImage(channel.logo, "backdrop"),
+    poster: channelImage(channel.logo, "poster"),
     synopsis: [channel.category, channel.language, channel.tvgId].filter(Boolean).join(" • ") || "Live TV channel",
     imdbId: "",
     type: "series",
-    tags: Array.from(new Set(["Live TV", channel.category, channel.language].filter(Boolean))),
+    tags: Array.from(new Set(["Live TV", ...channel.categories, channel.language].filter(Boolean))),
     linkList,
   };
 }
