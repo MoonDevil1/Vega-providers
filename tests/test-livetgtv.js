@@ -95,7 +95,8 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
 
   const apiIndex = await getChannelIndex(mock.context);
   assert.equal(apiIndex.length, 5, "the playlist adapter should return one JSON record per unique channel");
-  assert.deepEqual(Object.keys(apiIndex[0]), ["id", "name", "category", "language", "logo", "tvgId"]);
+  assert.deepEqual(Object.keys(apiIndex[0]), ["id", "name", "category", "categories", "language", "logo", "tvgId"]);
+  assert.deepEqual(apiIndex[0].categories, ["Sports"], "normalized channel records should preserve their category groups");
   const firstApiPage = await getChannelPage(mock.context, { page: 1, pageSize: 2 });
   const secondApiPage = await getChannelPage(mock.context, { page: 2, pageSize: 2 });
   assert.equal(firstApiPage.items.length, 2);
@@ -114,7 +115,11 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.equal((await getChannelRecord(mock.context, parsed[0].id)).name, "Star Sports Select 1 HD");
   assert.equal((await searchChannelIndex(mock.context, "cnbc"))[0].name, "CNBC TV18 Prime");
   assert.equal(posts[0].title, "Star Sports Select 1 HD");
-  assert.equal(posts[0].image, "https://logos.example/star.png");
+  const postLogo = new URL(posts[0].image);
+  assert.equal(postLogo.hostname, "wsrv.nl", "channel logos should use the Zenda-compatible image proxy");
+  assert.equal(postLogo.searchParams.get("url"), "https://logos.example/star.png");
+  assert.equal(postLogo.searchParams.get("w"), "400");
+  assert.equal(posts[0].tag, "Sports");
   assert.equal(posts[0].tag, "Sports");
   assert.equal(posts[0].cornerTag, "LIVE");
 
@@ -138,8 +143,12 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
 
   const meta = await getMeta({ link: posts[0].link, providerContext: mock.context });
   assert.equal(meta.title, "Star Sports Select 1 HD");
-  assert.equal(meta.image, "https://logos.example/star.png");
-  assert.equal(meta.poster, meta.image);
+  const metaImage = new URL(meta.image);
+  const metaPoster = new URL(meta.poster);
+  assert.equal(metaImage.hostname, "wsrv.nl");
+  assert.equal(metaPoster.hostname, "wsrv.nl");
+  assert.equal(metaImage.searchParams.get("w"), "1280");
+  assert.equal(metaPoster.searchParams.get("w"), "300");
   assert.equal(meta.linkList[0].title, "Now Playing");
   assert.equal(meta.linkList[1].title, "All Channels");
   assert.equal(meta.linkList[1].episodesLink, "channels|all|" + encodeURIComponent(parsed[0].id));
@@ -180,6 +189,21 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.ok(mock.calls.some((call) => new URL(call.url).searchParams.has("_vega_refresh")),
     "playback requests must include a unique cache-busting query");
 
+  const groupedPlaylist = `#EXTM3U
+#EXTINF:-1 tvg-id="shared.channel" group-title="Kids",Shared Channel
+https://cdn.example/live/shared/kids.m3u8
+#EXTINF:-1 tvg-id="shared.channel" tvg-logo="https://logos.example/shared.png" group-title="Entertainment",Shared Channel
+https://cdn.example/live/shared/entertainment.m3u8
+`;
+  const groupedMock = makeContext(groupedPlaylist);
+  const groupedIndex = await getChannelIndex(groupedMock.context);
+  assert.equal(groupedIndex.length, 1, "duplicate channel IDs should remain one channel card");
+  assert.deepEqual(groupedIndex[0].categories, ["Kids", "Entertainment"],
+    "duplicate channel entries should merge all category groups like Zenda");
+  assert.deepEqual(await getChannelCategories(groupedMock.context), ["Entertainment", "Kids"]);
+  assert.equal((await getPosts({ filter: "category:Kids", providerContext: groupedMock.context })).length, 1);
+  assert.equal((await getPosts({ filter: "category:Entertainment", providerContext: groupedMock.context })).length, 1);
+
   const paginationPlaylist = "#EXTM3U\n" + Array.from({ length: 12 }, (_item, index) =>
     '#EXTINF:-1 tvg-id="page.' + index + '" tvg-logo="https://logos.example/page-' + (index + 1) + '.png" group-title="Pagination",Pagination Channel ' + (index + 1) +
     "\nhttps://cdn.example/live/pagination/" + index + ".m3u8",
@@ -203,8 +227,21 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   });
   assert.equal(firstTenChannels.length, 10, "LiveTGTV should return ten channels per page");
   assert.equal(nextChannels.length, 2, "LiveTGTV should return remaining channels on the next page");
+  const firstPage = await getChannelPage(paginationMock.context, { category: "Pagination", page: 1, pageSize: 10 });
+  const secondPage = await getChannelPage(paginationMock.context, { category: "Pagination", page: 2, pageSize: 10 });
+  assert.deepEqual(
+    { page: firstPage.page, pageSize: firstPage.pageSize, total: firstPage.total, hasMore: firstPage.hasMore, count: firstPage.items.length },
+    { page: 1, pageSize: 10, total: 12, hasMore: true, count: 10 },
+    "the index API should return pagination metadata and only the first ten JSON records",
+  );
+  assert.deepEqual(
+    { page: secondPage.page, total: secondPage.total, hasMore: secondPage.hasMore, count: secondPage.items.length },
+    { page: 2, total: 12, hasMore: false, count: 2 },
+    "the next request should return only the remaining records",
+  );
   assert.equal(nextChannels[0].title, "Pagination Channel 11");
-  assert.equal(nextChannels[0].image, "https://logos.example/page-11.png", "scrolled channel pages should expose their original logo URLs");
+  assert.equal(new URL(nextChannels[0].image).searchParams.get("url"), "https://logos.example/page-11.png",
+    "the next page should include only its requested channel artwork");
   assert.equal(paginationMock.calls.length, 1,
     "loading the next page should reuse the compact metadata index instead of downloading the playlist again");
 
