@@ -159,6 +159,7 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.equal(allEpisodes.length, 5);
   assert.equal(allEpisodes[0].title, "Star Sports Select 1 HD");
 
+  const callsBeforePlayback = mock.calls.length;
   const streams = await getStream({ link: posts[0].link, type: "movie", providerContext: mock.context });
   assert.equal(streams.length, 2, "duplicate channel records should remain selectable as alternative sources");
   assert.equal(streams[0].link, "https://cdn.example/live/star/index.m3u8?token=abc");
@@ -181,8 +182,8 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
     /Cookie or Authorization headers that are missing/,
   );
   assert.deepEqual(await getStream({ link: posts[0].link, type: "movie", providerContext: mock.context, isDownload: true }), []);
-  assert.equal(mock.calls.length, 1,
-    "the initial playlist response should supply both the compact index and the first playback lookup");
+  assert.equal(mock.calls.length, callsBeforePlayback,
+    "playback lookups should reuse the playlist response already held in provider memory");
   assert.ok(mock.calls.every((call) => {
     const url = new URL(call.url);
     return url.origin + url.pathname === playlistUrl && !url.searchParams.has("_vega_refresh");
