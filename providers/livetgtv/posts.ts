@@ -1,24 +1,18 @@
 import { Post, ProviderContext } from "../types";
-import { ChannelSummary, channelLink, channelSummaries, channelSummariesByCategory, channelSummariesByLanguage, searchChannelSummaries } from "./channels";
+import { LiveTgChannelRecord, getChannelIndex, searchChannelIndex } from "./api";
+import { channelLink } from "./channels";
 import { channelImage } from "./images";
 
+export {
+  getChannelIndex, getChannelRecord, getChannelCategories, searchChannelIndex, resolveChannelRecords,
+} from "./api";
 export { parsePlaylist, parsePlaylistSummaries, decodeResponseText, playlistUrl } from "./channels";
 
 const PAGE_SIZE = 10;
 
-function uniqueChannels(items: ChannelSummary[]): ChannelSummary[] {
-  const unique = new Map<string, ChannelSummary>();
-  for (const item of items) {
-    const existing = unique.get(item.id);
-    if (!existing) unique.set(item.id, item);
-    else if (!existing.image && item.image) unique.set(item.id, { ...existing, image: item.image });
-  }
-  return Array.from(unique.values());
-}
-
-function toPost(channel: ChannelSummary): Post {
+function toPost(channel: LiveTgChannelRecord): Post {
   return {
-    title: channel.title, link: channelLink(channel.id), image: channelImage(channel.image),
+    title: channel.name, link: channelLink(channel.id), image: channelImage(channel.logo),
     aspectRatio: 4 / 3, tag: channel.category || channel.language || "Live TV", cornerTag: "LIVE",
   };
 }
@@ -37,18 +31,17 @@ export async function getPosts({ filter, page = 1, providerContext, signal }: {
   filter?: string; page?: number; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<Post[]> {
   const selected = filterValue(filter);
-  const items = !selected ? await channelSummaries(providerContext) :
-    selected.kind === "language" ? await channelSummariesByLanguage(selected.value, providerContext) :
-      await channelSummariesByCategory(selected.value, providerContext);
-  const unique = uniqueChannels(items);
+  const items = await getChannelIndex(providerContext, selected
+    ? selected.kind === "language" ? { language: selected.value } : { category: selected.value }
+    : {});
   const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
-  return unique.slice(offset, offset + PAGE_SIZE).map(toPost);
+  return items.slice(offset, offset + PAGE_SIZE).map(toPost);
 }
 
 export async function getSearchPosts({ searchQuery, page = 1, providerContext, signal }: {
   searchQuery: string; page?: number; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<Post[]> {
-  const items = uniqueChannels(await searchChannelSummaries(searchQuery, providerContext));
+  const items = await searchChannelIndex(providerContext, searchQuery);
   const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
   return items.slice(offset, offset + PAGE_SIZE).map(toPost);
 }
