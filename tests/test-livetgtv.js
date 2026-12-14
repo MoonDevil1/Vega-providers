@@ -1,5 +1,8 @@
 const assert = require("node:assert/strict");
 const { catalog, genres } = require("../dist/livetgtv/catalog.js");
+const {
+  getChannelIndex, getChannelRecord, getChannelCategories, searchChannelIndex,
+} = require("../dist/livetgtv/posts.js");
 const { getPosts, getSearchPosts, parsePlaylist, parsePlaylistSummaries, decodeResponseText, playlistUrl } = require("../dist/livetgtv/posts.js");
 const { getMeta } = require("../dist/livetgtv/meta.js");
 const { getEpisodes } = require("../dist/livetgtv/episodes.js");
@@ -89,6 +92,18 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   const mock = makeContext();
   const posts = await getPosts({ filter: "all", page: 1, providerContext: mock.context });
   assert.equal(posts.length, 5, "duplicate playlist records should produce one channel tile");
+
+  const apiIndex = await getChannelIndex(mock.context);
+  assert.equal(apiIndex.length, 5, "the playlist adapter should return one JSON record per unique channel");
+  assert.deepEqual(Object.keys(apiIndex[0]), ["id", "name", "category", "language", "logo", "tvgId"]);
+  assert.equal(apiIndex[0].name, "Star Sports Select 1 HD");
+  assert.equal(apiIndex[0].logo, "https://logos.example/star.png");
+  assert.ok(!("url" in apiIndex[0]) && !("headers" in apiIndex[0]),
+    "the normalized JSON catalogue must not expose expiring stream URLs or request headers");
+  assert.deepEqual(await getChannelCategories(mock.context),
+    ["Entertainment", "Kids", "Movies", "News", "Sports"]);
+  assert.equal((await getChannelRecord(mock.context, parsed[0].id)).name, "Star Sports Select 1 HD");
+  assert.equal((await searchChannelIndex(mock.context, "cnbc"))[0].name, "CNBC TV18 Prime");
   assert.equal(posts[0].title, "Star Sports Select 1 HD");
   assert.equal(posts[0].image, "https://logos.example/star.png");
   assert.equal(posts[0].tag, "Sports");
