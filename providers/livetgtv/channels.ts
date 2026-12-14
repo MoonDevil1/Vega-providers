@@ -367,7 +367,6 @@ export function parsePlaylist(text: string, baseUrl = playlistUrl, targetId?: st
 
 async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh = false): Promise<ChannelCache> {
   const cached = cache.get(context);
-  let stale: StoredChannelCache | undefined;
   if (!forceRefresh && cached && Date.now() - cached.time < CACHE_MS) return cached;
   const inFlight = !forceRefresh ? pending.get(context) : undefined;
   if (inFlight) return inFlight;
@@ -419,14 +418,22 @@ async function loadSummaries(context: ProviderContext): Promise<SummaryCache> {
     let stale: StoredSummaryCache | undefined;
     if (context.kvStore) {
       try {
+        // Remove the older cache format, which also persisted temporary stream URLs.
+        await context.kvStore.delete("channelMetadataV1");
+      } catch { /* Older clients may not expose cache deletion reliably. */ }
+      try {
         const stored = await context.kvStore.get<StoredSummaryCache>(SUMMARY_KV_CACHE_KEY);
         if (stored && Array.isArray(stored.items)) {
+          const items = compactSummaries(stored.items);
           if (stored.expiresAt > Date.now()) {
-            const result = { time: Date.now(), items: compactSummaries(stored.items) };
+            const result = { time: Date.now(), items };
             summaryCache.set(context, result);
+            try {
+              await context.kvStore.set(SUMMARY_KV_CACHE_KEY, { expiresAt: stored.expiresAt, items });
+            } catch { /* Keep using the clean in-memory copy. */ }
             return result;
           }
-          stale = { ...stored, items: compactSummaries(stored.items) };
+          stale = { ...stored, items };
         }
       } catch (error) {
         console.warn("[LiveTGTV] Could not read cached channel summaries:", error);
@@ -571,7 +578,7 @@ export async function findChannels(id: string, context: ProviderContext, signal?
   }
   if (!response) throw requestError;
   const text = decodeResponseText(response.data);
-  if (!text.replace(/^\\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
+  if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
     throw new Error("LiveTGTV: TG Hub did not return a valid M3U playlist");
   }
   return parsePlaylist(text, playlistUrl, id);
