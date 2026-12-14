@@ -480,6 +480,18 @@ async function loadSummaries(context: ProviderContext): Promise<SummaryCache> {
     const items = compactSummaries(parsePlaylistSummaries(text));
     if (!items.length) throw new Error("LiveTGTV: TG Hub playlist contains no valid channels");
 
+    // Reuse the same response for playback during the short in-memory TTL.
+    // Only compact summaries are persisted; stream URLs and headers stay in memory.
+    const streamItems = parsePlaylist(text);
+    if (streamItems.length) {
+      cache.set(context, {
+        time: Date.now(),
+        items: streamItems,
+        categories: Array.from(new Set(streamItems.map((item) => item.category))).sort(),
+        languages: Array.from(new Set(streamItems.map((item) => item.language).filter(Boolean))).sort(),
+      });
+    }
+
     const result = { time: Date.now(), items };
     summaryCache.set(context, result);
     if (context.kvStore) {
