@@ -102,7 +102,7 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.equal(firstApiPage.total, 5);
   assert.equal(firstApiPage.hasMore, true);
   assert.equal(secondApiPage.items.length, 2);
-  assert.equal(secondApiPage.items[0].name, "CNBC TV18 Prime");
+  assert.equal(secondApiPage.items[0].name, "Colors HD");
   assert.equal(secondApiPage.hasMore, true,
     "the metadata API should return a small next page without resolving stream URLs");
   assert.equal(apiIndex[0].name, "Star Sports Select 1 HD");
