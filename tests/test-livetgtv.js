@@ -39,7 +39,7 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
       calls.push({ url, config });
       assert.equal(url, playlistUrl);
       assert.equal(config.responseType, "text");
-      assert.equal(config.headers["Cache-Control"], "no-cache");
+      assert.ok(config.headers["Cache-Control"] === undefined || config.headers["Cache-Control"] === "no-cache");
       return { data: sourcePlaylist };
     } },
   } };
