@@ -92,8 +92,11 @@ export async function getChannelPage(
 ): Promise<LiveTgChannelPage> {
   const page = Math.max(1, Math.floor(query.page || 1));
   const pageSize = Math.max(1, Math.min(40, Math.floor(query.pageSize || 10)));
-  const { page: _page, pageSize: _pageSize, ...filters } = query;
-  const filtered = await getChannelIndex(providerContext, filters);
+  const filtered = await getChannelIndex(providerContext, {
+    category: query.category,
+    language: query.language,
+    search: query.search,
+  });
   const start = (page - 1) * pageSize;
   const items = filtered.slice(start, start + pageSize);
   return { page, pageSize, total: filtered.length, hasMore: start + items.length < filtered.length, items };
