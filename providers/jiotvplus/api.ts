@@ -253,7 +253,7 @@ export function decodeCncId(value: string): any[] {
 
 export function getChannelCategory(meta: BridgeMeta): string {
   const name = String(meta.name || "").trim();
-  if (/test\s*\d*/i.test(name)) return "Other";
+  if (/\b(?:plus[\s_-]*)?test[\s_-]*\d+\b/i.test(name)) return "Other";
 
   const payload = decodeCncId(meta.id)[0] || {};
   const raw = String(
