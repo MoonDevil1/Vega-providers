@@ -277,16 +277,16 @@ https://cdn.example/live/shared/entertainment.m3u8
   let rotatingToken = "first";
   const rotatingMock = makeContext(() => playlist.replace("token=abc", "token=" + rotatingToken));
   const rotatingOriginalNow = Date.now;
-  let fakeNow = rotatingOriginalNow();
+  let rotatingFakeNow = rotatingOriginalNow();
   try {
-    Date.now = () => fakeNow;
+    Date.now = () => rotatingFakeNow;
     const rotatingPosts = await getPosts({ filter: "all", page: 1, providerContext: rotatingMock.context });
     const stableChannelLink = rotatingPosts[0].link;
     rotatingToken = "second";
     const firstPlayback = await getStream({ link: stableChannelLink, type: "movie", providerContext: rotatingMock.context });
     assert.equal(firstPlayback[0].link, "https://cdn.example/live/star/index.m3u8?token=first",
       "playback should reuse the playlist already fetched for channel metadata");
-    fakeNow += 46 * 1000;
+    rotatingFakeNow += 46 * 1000;
     rotatingToken = "third";
     const secondPlayback = await getStream({ link: stableChannelLink, type: "movie", providerContext: rotatingMock.context });
     assert.equal(secondPlayback[0].link, "https://cdn.example/live/star/index.m3u8?token=third",
