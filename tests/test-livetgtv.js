@@ -276,8 +276,8 @@ https://cdn.example/live/shared/entertainment.m3u8
 
   let rotatingToken = "first";
   const rotatingMock = makeContext(() => playlist.replace("token=abc", "token=" + rotatingToken));
-  const originalNow = Date.now;
-  let fakeNow = originalNow();
+  const rotatingOriginalNow = Date.now;
+  let fakeNow = rotatingOriginalNow();
   try {
     Date.now = () => fakeNow;
     const rotatingPosts = await getPosts({ filter: "all", page: 1, providerContext: rotatingMock.context });
@@ -296,7 +296,7 @@ https://cdn.example/live/shared/entertainment.m3u8
     assert.equal(rotatingMock.calls.length, 2,
       "two playback selections inside the cache window should not each download the playlist");
   } finally {
-    Date.now = originalNow;
+    Date.now = rotatingOriginalNow;
   }
 
   const abortMock = makeContext();
