@@ -12,8 +12,12 @@ const PAGE_SIZE = 10;
 
 function toPost(channel: LiveTgChannelRecord): Post {
   return {
-    title: channel.name, link: channelLink(channel.id), image: channelImage(channel.logo),
-    aspectRatio: 4 / 3, tag: channel.category || channel.language || "Live TV", cornerTag: "LIVE",
+    title: channel.name,
+    link: channelLink(channel.id),
+    image: channelImage(channel.logo, "card"),
+    aspectRatio: 4 / 3,
+    tag: channel.categories.join(" • ") || channel.category || channel.language || "Live TV",
+    cornerTag: "LIVE",
   };
 }
 
