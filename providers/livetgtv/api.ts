@@ -71,6 +71,28 @@ export async function getChannelIndex(
   return uniqueRecords(items);
 }
 
+/**
+ * Return a small page of metadata-only channel records.
+ * Filtering and duplicate merging happen before slicing so a channel's
+ * alternate playlist entries never create duplicate tiles on later pages.
+ */
+export async function getChannelPage(
+  providerContext: ProviderContext,
+  query: LiveTgChannelQuery & { page?: number; pageSize?: number } = {},
+): Promise<{ items: LiveTgChannelRecord[]; page: number; pageSize: number; total: number; hasMore: boolean }> {
+  const page = Math.max(1, Math.floor(query.page || 1));
+  const pageSize = Math.max(1, Math.min(40, Math.floor(query.pageSize || 10)));
+  const items = await getChannelIndex(providerContext, query);
+  const offset = (page - 1) * pageSize;
+  return {
+    items: items.slice(offset, offset + pageSize),
+    page,
+    pageSize,
+    total: items.length,
+    hasMore: offset + pageSize < items.length,
+  };
+}
+
 /** Return one normalized JSON channel record by its stable provider ID. */
 export async function getChannelRecord(
   providerContext: ProviderContext,
