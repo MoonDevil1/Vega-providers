@@ -7,11 +7,15 @@ const {getStream}=require("../dist/jiotvplus/stream.js");
 const {getSettingsSchema}=require("../dist/jiotvplus/settings.js");
 
 const profile="https://cncverse.dpdns.org/u/test-profile/manifest.json";
-const makeId=(title,poster,nation="News",extra={})=>"cnc:"+Buffer.from(JSON.stringify([{url:"https://origin.example.test/"+title.replace(/\s+/g,"-")+".m3u8",title,poster,nation,...extra}])).toString("base64");
+const makeId=(title,poster,nation="News",extra={})=>"cnc:"+Buffer.from("JioTvPlus::"+JSON.stringify([{url:"https://origin.example.test/"+title.replace(/\s+/g,"-")+".m3u8",title,poster,nation,...extra}])).toString("base64");
 const metas=[
   {id:makeId("Sports HD","https://img.media.jio.com/sports.jpg","Sports"),type:"tv",name:"Sports HD",poster:"https://img.media.jio.com/sports.jpg",posterShape:"landscape",background:"https://img.media.jio.com/sports.jpg",description:"Sports"},
   {id:makeId("News 24","https://img.media.jio.com/news.jpg","News"),type:"tv",name:"News 24",poster:"https://img.media.jio.com/news.jpg",posterShape:"landscape",description:"News"},
-  {id:makeId("Movie Channel","https://img.media.jio.com/movie.jpg","Movies"),type:"tv",name:"Movie Channel",poster:"https://img.media.jio.com/movie.jpg",posterShape:"landscape",description:"Movies"}
+  {id:makeId("Movie Channel","https://img.media.jio.com/movie.jpg","Movies"),type:"tv",name:"Movie Channel",poster:"https://img.media.jio.com/movie.jpg",posterShape:"landscape",description:"Movies"},
+  {id:makeId("Business News Channel","https://img.media.jio.com/business-news.jpg","Business News"),type:"tv",name:"Business News Channel",poster:"https://img.media.jio.com/business-news.jpg",posterShape:"landscape",description:"Business News"},
+  {id:makeId("Plus Test2 HD","https://img.media.jio.com/test2.jpg","News"),type:"tv",name:"Plus Test2 HD",poster:"https://img.media.jio.com/test2.jpg",posterShape:"landscape",description:"News"},
+  {id:makeId("Plus Test3 HD","https://img.media.jio.com/test3.jpg","Sports"),type:"tv",name:"Plus Test3 HD",poster:"https://img.media.jio.com/test3.jpg",posterShape:"landscape",description:"Sports"},
+  {id:makeId("Latest TV","https://img.media.jio.com/latest.jpg","News"),type:"tv",name:"Latest TV",poster:"https://img.media.jio.com/latest.jpg",posterShape:"landscape",description:"News"}
 ];
 const targetId=metas[0].id;
 function contextFactory(){
@@ -30,7 +34,8 @@ function contextFactory(){
       if(url.includes("/catalog/tv/")){
         const genreMatch=url.match(/\/genre=([^/]+)\.json/);
         const genre=genreMatch?decodeURIComponent(genreMatch[1]):"";
-        return{status:200,data:{metas:genre?metas.filter(x=>x.description===genre):metas}};
+        // Simulate CNCVerse returning a mixed catalogue even for a genre filter.
+        return{status:200,data:{metas:genre?metas:metas}};
       }
       if(url.includes("/meta/tv/"))return{status:200,data:{meta:metas[0]}};
       if(url.includes("/stream/tv/"))return{status:200,data:{streams:media}};
@@ -41,9 +46,10 @@ function contextFactory(){
 }
 (async()=>{
   const test=contextFactory();
+
   const shelves=await catalog({providerContext:test.ctx});
-  assert.deepEqual(shelves.map(x=>x.title),["All Channels","News","Sports","Movies"]);
-  assert.deepEqual((await genres({providerContext:test.ctx})).map(x=>x.title),["News","Sports","Movies"]);
+  assert.deepEqual(shelves.map(x=>x.title),["All Channels","News","Sports","Movies","Business News","Other"]);
+  assert.deepEqual((await genres({providerContext:test.ctx})).map(x=>x.title),["News","Sports","Movies","Business News","Other"]);
 
   const sports=await getPosts({filter:"genre:Sports",page:1,providerContext:test.ctx});
   assert.equal(sports.length,1);
@@ -54,7 +60,17 @@ function contextFactory(){
   assert.equal(sports[0].link,targetId);
 
   const all=await getPosts({filter:"all",providerContext:test.ctx});
-  assert.equal(all.length,3);
+  assert.equal(all.length,7);
+  assert.deepEqual(all.map(item=>item.tag).sort(),["Business News","Movies","News","News","Other","Other","Sports"]);
+  const businessNews=await getPosts({filter:"genre:Business%20News",providerContext:test.ctx});
+  assert.equal(businessNews.length,1);
+  assert.equal(businessNews[0].tag,"Business News");
+  const news=await getPosts({filter:"genre:News",providerContext:test.ctx});
+  assert.deepEqual(news.map(item=>item.title).sort(),["Latest TV","News 24"],
+    "numbered placeholder channels must not leak into the News shelf");
+  const other=await getPosts({filter:"genre:Other",providerContext:test.ctx});
+  assert.deepEqual(other.map(item=>item.title).sort(),["Plus Test2 HD","Plus Test3 HD"],
+    "numbered placeholders must be isolated under Other even when their source nation differs");
   assert.equal((await getSearchPosts({searchQuery:"movie",providerContext:test.ctx}))[0].title,"Movie Channel");
   assert.deepEqual((await getSearchPosts({searchQuery:"no match",providerContext:test.ctx})),[]);
 
@@ -69,7 +85,7 @@ function contextFactory(){
   assert.equal(episodes.length,1);
   assert.equal(episodes[0].link,targetId);
   const allEpisodes=await getEpisodes({url:"channels|all|"+encodeURIComponent(metas[2].id),providerContext:test.ctx});
-  assert.equal(allEpisodes.length,3);
+  assert.equal(allEpisodes.length,7);
   assert.equal(allEpisodes[0].link,metas[2].id);
 
   const streams=await getStream({link:targetId,type:"series",providerContext:test.ctx});
@@ -86,5 +102,5 @@ function contextFactory(){
   const settings=await getSettingsSchema({providerContext:test.ctx});
   assert.equal(settings[0].key,"jiotvplus_manifest_url");
   assert.equal(settings[0].defaultValue,"https://cncverse.dpdns.org/u/p_nt9abn9ebjjgaf/manifest.json");
-  console.log("Jio TV Plus tests passed: CNCVerse manifest, 1,005-channel catalog contract, genre shelves, search, Jio artwork, in-player switching, live HLS/DASH mapping, headers, DRM, and manifest settings.");
+  console.log("Jio TV Plus tests passed: encoded JioTV category extraction, unique genre shelves, search, channel artwork, channel switching, live HLS/DASH mapping, headers, DRM, and manifest settings.");
 })().catch(error=>{console.error(error);process.exitCode=1;});

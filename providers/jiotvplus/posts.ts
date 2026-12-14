@@ -1,5 +1,5 @@
 import { Post, ProviderContext } from "../types";
-import { BridgeMeta, getCatalogMetas } from "./api";
+import { BridgeMeta, getCatalogMetas, getChannelCategory } from "./api";
 
 const PAGE_SIZE = 40;
 
@@ -8,7 +8,7 @@ function imageFor(meta: BridgeMeta): string {
   return /^https?:\/\//i.test(image) ? image : "https://www.jio.com/favicon.ico";
 }
 
-function toPost(meta: BridgeMeta, genre?: string): Post {
+function toPost(meta: BridgeMeta): Post {
   const name = String(meta.name || "Live channel").trim();
   const hd = /(?:^|\s)HD(?:\s|$)/i.test(name);
   return {
@@ -16,7 +16,7 @@ function toPost(meta: BridgeMeta, genre?: string): Post {
     link: meta.id,
     image: imageFor(meta),
     aspectRatio: String(meta.posterShape || "").toLowerCase() === "landscape" ? 16 / 9 : 2 / 3,
-    tag: genre || String(meta.description || "Live TV"),
+    tag: getChannelCategory(meta),
     cornerTag: hd ? "HD • LIVE" : "LIVE",
   };
 }
@@ -46,9 +46,15 @@ export async function getPosts({
   signal?: AbortSignal;
 }): Promise<Post[]> {
   const genre = selectedGenre(filter);
-  const metas = await getCatalogMetas(providerContext, genre, signal);
+  // Do not trust CNCVerse genre-filter endpoints: some profiles return the same
+  // test channels in several genre shelves. The encoded JioTV "nation" field
+  // is the per-channel source of truth, so filter the complete catalogue here.
+  const metas = await getCatalogMetas(providerContext, undefined, signal);
+  const categorized = genre
+    ? metas.filter((meta) => getChannelCategory(meta) === genre)
+    : metas;
   const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
-  return metas.slice(offset, offset + PAGE_SIZE).map((meta) => toPost(meta, genre));
+  return categorized.slice(offset, offset + PAGE_SIZE).map((meta) => toPost(meta));
 }
 
 export async function getSearchPosts({
