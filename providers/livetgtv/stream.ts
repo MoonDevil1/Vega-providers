@@ -1,5 +1,6 @@
 import { Stream, ProviderContext } from "../types";
-import { channelId, findChannels } from "./channels";
+import { channelId } from "./channels";
+import { resolveChannelRecords } from "./api";
 
 function mediaType(url: string, hint = ""): string {
   const kind = String(hint || "").toLowerCase();
@@ -18,7 +19,7 @@ export async function getStream({ link, providerContext, signal, isDownload }: {
 }): Promise<Stream[]> {
   if (isDownload) return [];
   const id = channelId(link);
-  const matches = await findChannels(id, providerContext, signal, true);
+  const matches = await resolveChannelRecords(id, providerContext, signal);
   if (!matches.length) throw new Error("LiveTGTV: channel is no longer present in the TG Hub playlist");
 
   const streams: Stream[] = [];
