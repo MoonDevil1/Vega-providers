@@ -164,6 +164,7 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   const kvStore = {
     get: async (key) => metadataStore.get(key),
     set: async (key, value) => metadataStore.set(key, value),
+    delete: async (key) => metadataStore.delete(key),
   };
   const paginationMock = makeContext(paginationPlaylist, kvStore);
   const firstTenChannels = await getPosts({
