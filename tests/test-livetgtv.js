@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { catalog, genres } = require("../dist/livetgtv/catalog.js");
 const {
-  getChannelIndex, getChannelRecord, getChannelCategories, searchChannelIndex,
+  getChannelIndex, getChannelPage, getChannelRecord, getChannelCategories, searchChannelIndex,
 } = require("../dist/livetgtv/posts.js");
 const { getPosts, getSearchPosts, parsePlaylist, parsePlaylistSummaries, decodeResponseText, playlistUrl } = require("../dist/livetgtv/posts.js");
 const { getMeta } = require("../dist/livetgtv/meta.js");
@@ -96,6 +96,15 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   const apiIndex = await getChannelIndex(mock.context);
   assert.equal(apiIndex.length, 5, "the playlist adapter should return one JSON record per unique channel");
   assert.deepEqual(Object.keys(apiIndex[0]), ["id", "name", "category", "language", "logo", "tvgId"]);
+  const firstApiPage = await getChannelPage(mock.context, { page: 1, pageSize: 2 });
+  const secondApiPage = await getChannelPage(mock.context, { page: 2, pageSize: 2 });
+  assert.equal(firstApiPage.items.length, 2);
+  assert.equal(firstApiPage.total, 5);
+  assert.equal(firstApiPage.hasMore, true);
+  assert.equal(secondApiPage.items.length, 2);
+  assert.equal(secondApiPage.items[0].name, "CNBC TV18 Prime");
+  assert.equal(secondApiPage.hasMore, true,
+    "the metadata API should return a small next page without resolving stream URLs");
   assert.equal(apiIndex[0].name, "Star Sports Select 1 HD");
   assert.equal(apiIndex[0].logo, "https://logos.example/star.png");
   assert.ok(!("url" in apiIndex[0]) && !("headers" in apiIndex[0]),
