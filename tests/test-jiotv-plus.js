@@ -11,7 +11,9 @@ const makeId=(title,poster,nation="News",extra={})=>"cnc:"+Buffer.from("JioTvPlu
 const metas=[
   {id:makeId("Sports HD","https://img.media.jio.com/sports.jpg","Sports"),type:"tv",name:"Sports HD",poster:"https://img.media.jio.com/sports.jpg",posterShape:"landscape",background:"https://img.media.jio.com/sports.jpg",description:"Sports"},
   {id:makeId("News 24","https://img.media.jio.com/news.jpg","News"),type:"tv",name:"News 24",poster:"https://img.media.jio.com/news.jpg",posterShape:"landscape",description:"News"},
-  {id:makeId("Movie Channel","https://img.media.jio.com/movie.jpg","Movies"),type:"tv",name:"Movie Channel",poster:"https://img.media.jio.com/movie.jpg",posterShape:"landscape",description:"Movies"}
+  {id:makeId("Movie Channel","https://img.media.jio.com/movie.jpg","Movies"),type:"tv",name:"Movie Channel",poster:"https://img.media.jio.com/movie.jpg",posterShape:"landscape",description:"Movies"},
+  {id:makeId("Business News Channel","https://img.media.jio.com/business-news.jpg","Business News"),type:"tv",name:"Business News Channel",poster:"https://img.media.jio.com/business-news.jpg",posterShape:"landscape",description:"Business News"},
+  {id:makeId("Plus Test2 HD","https://img.media.jio.com/test.jpg","News"),type:"tv",name:"Plus Test2 HD",poster:"https://img.media.jio.com/test.jpg",posterShape:"landscape",description:"News"}
 ];
 const targetId=metas[0].id;
 function contextFactory(){
@@ -44,8 +46,8 @@ function contextFactory(){
   const test=contextFactory();
 
   const shelves=await catalog({providerContext:test.ctx});
-  assert.deepEqual(shelves.map(x=>x.title),["All Channels","News","Sports","Movies"]);
-  assert.deepEqual((await genres({providerContext:test.ctx})).map(x=>x.title),["News","Sports","Movies"]);
+  assert.deepEqual(shelves.map(x=>x.title),["All Channels","News","Sports","Movies","Business News","Other"]);
+  assert.deepEqual((await genres({providerContext:test.ctx})).map(x=>x.title),["News","Sports","Movies","Business News","Other"]);
 
   const sports=await getPosts({filter:"genre:Sports",page:1,providerContext:test.ctx});
   assert.equal(sports.length,1);
@@ -56,8 +58,13 @@ function contextFactory(){
   assert.equal(sports[0].link,targetId);
 
   const all=await getPosts({filter:"all",providerContext:test.ctx});
-  assert.equal(all.length,3);
-  assert.deepEqual(all.map(item=>item.tag).sort(),["Movies","News","Sports"]);
+  assert.equal(all.length,5);
+  assert.deepEqual(all.map(item=>item.tag).sort(),["Business News","Movies","News","Other","Sports"]);
+  const businessNews=await getPosts({filter:"genre:Business%20News",providerContext:test.ctx});
+  assert.equal(businessNews.length,1);
+  assert.equal(businessNews[0].tag,"Business News");
+  const other=await getPosts({filter:"genre:Other",providerContext:test.ctx});
+  assert.deepEqual(other.map(item=>item.title),["Plus Test2 HD"]);
   assert.equal((await getSearchPosts({searchQuery:"movie",providerContext:test.ctx}))[0].title,"Movie Channel");
   assert.deepEqual((await getSearchPosts({searchQuery:"no match",providerContext:test.ctx})),[]);
 
@@ -72,7 +79,7 @@ function contextFactory(){
   assert.equal(episodes.length,1);
   assert.equal(episodes[0].link,targetId);
   const allEpisodes=await getEpisodes({url:"channels|all|"+encodeURIComponent(metas[2].id),providerContext:test.ctx});
-  assert.equal(allEpisodes.length,3);
+  assert.equal(allEpisodes.length,5);
   assert.equal(allEpisodes[0].link,metas[2].id);
 
   const streams=await getStream({link:targetId,type:"series",providerContext:test.ctx});
