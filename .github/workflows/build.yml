@@ -67,6 +67,23 @@ jobs:
         run: node tests/test-livetgtv.js
       - name: Run Jio TV Plus tests
         run: node tests/test-jiotv-plus.js
+      - name: Probe TG Hub source and range support
+        run: |
+          url="https://tghub.lindahicks827.workers.dev/"
+          headers="$RUNNER_TEMP/tghub.headers"
+          body="$RUNNER_TEMP/tghub.body"
+          if curl --silent --show-error --location --max-time 30 -H "Range: bytes=0-0" -D "$headers" "$url" -o "$body"; then
+            grep -iE "^(HTTP/|content-type:|content-length:|content-range:|accept-ranges:)" "$headers" || true
+            if head -c 7 "$body" | grep -q "#EXTM3U"; then
+              echo "TG Hub returned a valid M3U response."
+              printf "EXTINF entries: "
+              grep -c "^#EXTINF:" "$body" || true
+            else
+              echo "::warning::TG Hub response did not begin with #EXTM3U."
+            fi
+          else
+            echo "::warning::TG Hub live endpoint was not reachable from this GitHub Actions runner."
+          fi
       - name: Validate generated JavaScript syntax
         run: |
           for file in dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/episodes.js dist/livetgtv/stream.js dist/jiotvplus/catalog.js dist/jiotvplus/posts.js dist/jiotvplus/meta.js dist/jiotvplus/episodes.js dist/jiotvplus/stream.js dist/jiotvplus/settings.js; do
