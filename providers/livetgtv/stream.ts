@@ -18,7 +18,7 @@ export async function getStream({ link, providerContext, signal, isDownload }: {
 }): Promise<Stream[]> {
   if (isDownload) return [];
   const id = channelId(link);
-  const matches = await findChannels(id, providerContext, signal, true);
+  const matches = await findChannels(id, providerContext, signal);
   if (!matches.length) throw new Error("LiveTGTV: channel is no longer present in the TG Hub playlist");
 
   const streams: Stream[] = [];
