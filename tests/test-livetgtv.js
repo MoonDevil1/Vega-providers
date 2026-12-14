@@ -181,13 +181,12 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
     /Cookie or Authorization headers that are missing/,
   );
   assert.deepEqual(await getStream({ link: posts[0].link, type: "movie", providerContext: mock.context, isDownload: true }), []);
-  assert.ok(mock.calls.length >= 4, "playback should re-fetch the playlist instead of reusing cached stream URLs");
+  assert.equal(mock.calls.length, 1,
+    "the initial playlist response should supply both the compact index and the first playback lookup");
   assert.ok(mock.calls.every((call) => {
     const url = new URL(call.url);
-    return url.origin + url.pathname === playlistUrl;
-  }));
-  assert.ok(mock.calls.some((call) => new URL(call.url).searchParams.has("_vega_refresh")),
-    "playback requests must include a unique cache-busting query");
+    return url.origin + url.pathname === playlistUrl && !url.searchParams.has("_vega_refresh");
+  }), "normal catalogue and playback loading should not force a second uncached playlist download");
 
   const groupedPlaylist = `#EXTM3U
 #EXTINF:-1 tvg-id="shared.channel" group-title="Kids",Shared Channel
@@ -277,21 +276,28 @@ https://cdn.example/live/shared/entertainment.m3u8
 
   let rotatingToken = "first";
   const rotatingMock = makeContext(() => playlist.replace("token=abc", "token=" + rotatingToken));
-  const rotatingPosts = await getPosts({ filter: "all", page: 1, providerContext: rotatingMock.context });
-  const stableChannelLink = rotatingPosts[0].link;
-  rotatingToken = "second";
-  const firstPlayback = await getStream({ link: stableChannelLink, type: "movie", providerContext: rotatingMock.context });
-  rotatingToken = "third";
-  const secondPlayback = await getStream({ link: stableChannelLink, type: "movie", providerContext: rotatingMock.context });
-  assert.equal(firstPlayback[0].link, "https://cdn.example/live/star/index.m3u8?token=second");
-  assert.equal(secondPlayback[0].link, "https://cdn.example/live/star/index.m3u8?token=third");
-  assert.equal(rotatingPosts[0].link, stableChannelLink,
-    "stable channel IDs must not contain rotating stream URLs");
-  const refreshCalls = rotatingMock.calls.filter((call) => new URL(call.url).searchParams.has("_vega_refresh"));
-  assert.equal(refreshCalls.length, 2);
-  assert.notEqual(new URL(refreshCalls[0].url).searchParams.get("_vega_refresh"),
-    new URL(refreshCalls[1].url).searchParams.get("_vega_refresh"),
-    "each playback must bypass intermediary caches with a unique query value");
+  const originalNow = Date.now;
+  let fakeNow = originalNow();
+  try {
+    Date.now = () => fakeNow;
+    const rotatingPosts = await getPosts({ filter: "all", page: 1, providerContext: rotatingMock.context });
+    const stableChannelLink = rotatingPosts[0].link;
+    rotatingToken = "second";
+    const firstPlayback = await getStream({ link: stableChannelLink, type: "movie", providerContext: rotatingMock.context });
+    assert.equal(firstPlayback[0].link, "https://cdn.example/live/star/index.m3u8?token=first",
+      "playback should reuse the playlist already fetched for channel metadata");
+    fakeNow += 46 * 1000;
+    rotatingToken = "third";
+    const secondPlayback = await getStream({ link: stableChannelLink, type: "movie", providerContext: rotatingMock.context });
+    assert.equal(secondPlayback[0].link, "https://cdn.example/live/star/index.m3u8?token=third",
+      "playback should refresh the playlist after the short in-memory cache expires");
+    assert.equal(rotatingPosts[0].link, stableChannelLink,
+      "stable channel IDs must not contain rotating stream URLs");
+    assert.equal(rotatingMock.calls.length, 2,
+      "two playback selections inside the cache window should not each download the playlist");
+  } finally {
+    Date.now = originalNow;
+  }
 
   const abortMock = makeContext();
   const catalogAbort = new AbortController();
@@ -313,5 +319,5 @@ https://cdn.example/live/shared/entertainment.m3u8
   await postsRequest;
   assert.equal(postsAbortMock.calls[0].config.signal, undefined,
     "a canceled category consumer must not abort the shared playlist request");
-  console.log("LiveTGTV TG Hub tests passed: full playlist parsing, semicolon-safe headers, ClearKey, duplicate channel grouping, alternative sources, artwork, categories, search, channel selector and fresh playback lookup.");
+  console.log("LiveTGTV TG Hub tests passed: full playlist parsing, compact cached index, ten-item pagination, duplicate channel grouping, artwork, categories, search, cached playback lookup, and TTL-based stream refresh.");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
