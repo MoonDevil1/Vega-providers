@@ -6,13 +6,14 @@ Community providers for Vega.
 
 - Source: [TG Hub M3U playlist](https://tghub.lindahicks827.workers.dev/)
 - Home shelves: Movies and Kids; the in-player channel selector retains the playlist's full category list.
-- Channel cards are returned in pages of 10.
-- `providers/livetgtv/api.ts` adapts M3U entries into normalized JSON records: `id`, `name`, `category`, `language`, `logo`, and `tvgId`.
-- The JSON adapter supports category/language filtering, search, channel lookup, and category discovery; catalogue records never include expiring stream URLs or request headers.
-- Playback resolves the selected channel against a fresh TG Hub playlist with a unique cache-busting query, preserving playlist headers, duplicate source alternatives, and supported ClearKey metadata.
-- Playlist requests use binary-safe UTF-8 decoding for Vega Desktop's HTTP bridge.
+- Home shelves remain limited to Movies and Kids; channel cards, category results, and search results are returned in pages of 10.
+- The first catalogue request builds a compact metadata-only index (channel ID, title, category, language, logo, and TVG ID); it never stores stream URLs or request headers.
+- The compact index is cached for five minutes in memory and, when supported by the Vega runtime, in its key-value store. Loading the next page reads that index instead of requesting the playlist again.
+- `providers/livetgtv/api.ts` exposes API-style JSON records and paginated queries with category/language filtering, search, and category discovery.
+- Playback is separate: selecting a channel fetches the latest TG Hub playlist with cache-busting and extracts only that channel's current stream entry, preserving headers, duplicate source alternatives, and supported ClearKey metadata.
+- Playlist responses are decoded as UTF-8 from ArrayBuffer for Desktop compatibility; the same provider functions are used by Vega Mobile.
 
-The TG Hub URL returns one complete M3U document, not a JSON API. The adapter runs inside the provider and presents API-style JSON records to Vega. The provider cannot fetch a true byte-range channel slice unless the upstream endpoint supports HTTP Range or exposes a channel lookup API, so it downloads the full M3U for catalogue refresh and fresh playback resolution.
+TG Hub currently returns one complete M3U document, not a paginated JSON API, and ignores byte-range requests. Therefore the first metadata refresh and each selected-channel playback refresh still download the complete playlist. The provider does not turn that complete response into 1,201 stream objects: the catalogue keeps only compact metadata, each home/category/search response sends at most 10 cards, and playback retains only the selected channel's stream data.
 
 ## Jio TV Plus
 
