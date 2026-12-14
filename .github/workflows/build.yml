@@ -74,7 +74,7 @@ jobs:
           body="$RUNNER_TEMP/tghub.body"
           if curl --silent --show-error --location --max-time 30 -H "Range: bytes=0-6" -D "$headers" "$url" -o "$body"; then
             grep -iE "^(HTTP/|content-type:|content-length:|content-range:|accept-ranges:)" "$headers" || true
-            status="$(grep -E "^HTTP/" "$headers" | tail -n 1 | awk "{print \\$2}")"
+            status="$(grep -E "^HTTP/" "$headers" | tail -n 1 | cut -d " " -f 2)"
             if [ "$status" = "206" ]; then
               if head -c 7 "$body" | grep -q "#EXTM3U"; then
                 echo "TG Hub supports byte-range requests."
