@@ -14,6 +14,13 @@ function mediaType(url: string, hint = ""): string {
   return "m3u8";
 }
 
+function compatibilityRank(stream: Stream): number {
+  // Prefer clear HLS for broad desktop compatibility, then direct MP4.
+  // Keep DASH/ClearKey alternatives available for clients that support them.
+  const mediaRank = stream.type === "m3u8" ? 0 : stream.type === "mp4" ? 1 : 2;
+  return mediaRank + (stream.drm ? 3 : 0);
+}
+
 export async function getStream({ link, providerContext, signal, isDownload }: {
   link: string; type: string; signal?: AbortSignal; providerContext: ProviderContext; isDownload?: boolean;
 }): Promise<Stream[]> {
@@ -45,5 +52,5 @@ export async function getStream({ link, providerContext, signal, isDownload }: {
   if (!streams.length && matches.some((channel) => channel.requiresAuthorization)) {
     throw new Error("LiveTGTV: this channel requires Cookie or Authorization headers that are missing from its playlist entry");
   }
-  return streams;
+  return streams.sort((a, b) => compatibilityRank(a) - compatibilityRank(b));
 }
