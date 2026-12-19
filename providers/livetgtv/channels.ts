@@ -636,8 +636,13 @@ export async function findChannels(
 ): Promise<Channel[]> {
   const config = await getPlaylistSourceConfig(context);
   const cached = forceRefresh ? undefined : getFreshPlaylistText(context, config.mode);
+  if (cached?.complete) {
+    return cached.entries.flatMap((entry) => parsePlaylist(entry.text, entry.url, id));
+  }
   const entries: PlaylistTextEntry[] = cached ? [...cached.entries] : [];
-  const byUrl = new Map(entries.map((entry) => [entry.url, entry]));
+  const byUrl = new Map<string, PlaylistTextEntry>(
+    entries.map((entry) => [entry.url, entry] as [string, PlaylistTextEntry]),
+  );
   const errors: Array<{ url: string; error: unknown }> = [];
 
   // Resume from the earliest successful cached URL. This avoids retrying an
