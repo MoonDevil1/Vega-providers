@@ -638,32 +638,42 @@ export async function findChannels(
 ): Promise<Channel[]> {
   const config = await getPlaylistSourceConfig(context);
   const cached = forceRefresh ? undefined : getFreshPlaylistText(context, config.mode);
-  if (cached?.complete) {
-    return cached.entries.flatMap((entry) => parsePlaylist(entry.text, entry.url, id));
-  }
   const entries: PlaylistTextEntry[] = cached ? [...cached.entries] : [];
-  const attempted = new Set(entries.map((entry) => entry.url));
+  const byUrl = new Map(entries.map((entry) => [entry.url, entry]));
   const errors: Array<{ url: string; error: unknown }> = [];
 
+  // A successful cached source is enough. Only walk to the next playlist when
+  // this source is unavailable, malformed, empty, or lacks the selected ID.
   for (const source of config.sources) {
-    if (attempted.has(source.url)) continue;
-    try {
-      const text = await requestPlaylistText(context, source, signal, forceRefresh);
-      entries.push({ url: source.url, text });
-      attempted.add(source.url);
-    } catch (error) {
-      errors.push({ url: source.url, error });
-      console.warn("[LiveTGTV] Playback source failed; trying the next playlist:", source.url, error);
-      if (signal?.aborted) throw error;
+    let entry = byUrl.get(source.url);
+    if (!entry) {
+      try {
+        const text = await requestPlaylistText(context, source, signal, forceRefresh);
+        entry = { url: source.url, text };
+        entries.push(entry);
+        byUrl.set(source.url, entry);
+      } catch (error) {
+        errors.push({ url: source.url, error });
+        console.warn("[LiveTGTV] Playback source failed; trying the next playlist:", source.url, error);
+        if (signal?.aborted) throw error;
+        continue;
+      }
+    }
+
+    const matches = parsePlaylist(entry.text, entry.url, id);
+    if (matches.length) {
+      savePlaylistText(context, entries, config.mode, false);
+      return matches;
     }
   }
 
-  if (!entries.length) throw sourceFailureMessage(errors);
-  savePlaylistText(context, entries, config.mode, true);
-
-  // Collect matching channel entries from every reachable playlist. Vega can
-  // expose these as alternate servers if one channel's stream URL is unavailable.
-  return entries.flatMap((entry) => parsePlaylist(entry.text, entry.url, id));
+  // Mark the cache complete only after every configured source was checked.
+  if (entries.length) {
+    savePlaylistText(context, entries, config.mode, true);
+    return [];
+  }
+  if (errors.length) throw sourceFailureMessage(errors);
+  return [];
 }
 export async function findChannel(id: string, context: ProviderContext, signal?: AbortSignal): Promise<ChannelSummary | undefined> {
   const items = await channelSummaries(context);
