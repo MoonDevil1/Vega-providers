@@ -11,7 +11,7 @@ export async function getMeta({ link, providerContext, signal }: {
     getChannelRecord(providerContext, id),
     getChannelCategories(providerContext),
   ]);
-  if (!channel) throw new Error("LiveTGTV: channel is no longer present in the TG Hub playlist");
+  if (!channel) throw new Error("LiveTGTV: channel is no longer present in the available playlists");
 
   const linkList: Link[] = [
     { title: "Now Playing", directLinks: [{ title: channel.name, link: channelLink(channel.id), type: "series" }] },

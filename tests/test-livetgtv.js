@@ -7,6 +7,7 @@ const { getPosts, getSearchPosts, parsePlaylist, parsePlaylistSummaries, decodeR
 const { getMeta } = require("../dist/livetgtv/meta.js");
 const { getEpisodes } = require("../dist/livetgtv/episodes.js");
 const { getStream } = require("../dist/livetgtv/stream.js");
+const { getSettingsSchema } = require("../dist/livetgtv/settings.js");
 
 const clearKeyId = "0123456789abcdef0123456789abcdef";
 const clearKey = "abcdef0123456789abcdef0123456789";
@@ -164,7 +165,7 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.equal(streams.length, 2, "duplicate channel records should remain selectable as alternative sources");
   assert.equal(streams[0].link, "https://cdn.example/live/star/index.m3u8?token=abc");
   assert.equal(streams[0].type, "m3u8");
-  assert.equal(streams[0].server, "TG Hub • Sports • 1");
+  assert.equal(streams[0].server, "LiveTGTV • Sports • 1");
   assert.equal(streams[0].headers["User-Agent"], "TestPlayer/1.0");
   assert.equal(streams[0].headers.Referer, "https://provider.example/watch");
   assert.equal(streams[1].link, "https://backup.example/live/star/index.m3u8");
@@ -267,7 +268,7 @@ https://cdn.example/live/shared/entertainment.m3u8
   assert.equal(cachedChannels.length, 10);
   assert.equal(cachedMock.calls.length, 0,
     "channel metadata should be reused from the provider key-value store");
-  const savedSummaryCache = metadataStore.get("channelSummariesV1");
+  const savedSummaryCache = metadataStore.get("channelSummariesV2_auto");
   assert.ok(savedSummaryCache && savedSummaryCache.items.length > 0,
     "the compact channel index should be persisted");
   assert.ok(savedSummaryCache.items.every((item) => !Object.prototype.hasOwnProperty.call(item, "url")),
@@ -320,5 +321,94 @@ https://cdn.example/live/shared/entertainment.m3u8
   await postsRequest;
   assert.equal(postsAbortMock.calls[0].config.signal, undefined,
     "a canceled category consumer must not abort the shared playlist request");
-  console.log("LiveTGTV TG Hub tests passed: full playlist parsing, compact cached index, ten-item pagination, duplicate channel grouping, artwork, categories, search, cached playback lookup, and TTL-based stream refresh.");
+
+  const settings = await getSettingsSchema({ providerContext: {} });
+  assert.equal(settings[0].key, "livetgtv_playlist_source");
+  assert.equal(settings[0].type, "select");
+  assert.equal(settings[0].defaultValue, "auto");
+  assert.deepEqual(settings[0].options.map((option) => option.value), ["auto", "api", "playlist", "tv"]);
+
+  const sourcePaths = [
+    "/api/public/playlist.m3u",
+    "/playlist.m3u",
+    "/tv.m3u",
+  ];
+  function makeSourceContext(responses, selectedSource) {
+    const calls = [];
+    const stored = new Map();
+    if (selectedSource) stored.set("livetgtv_playlist_source", selectedSource);
+    const kvStore = {
+      get: async (key) => stored.get(key),
+      set: async (key, value) => stored.set(key, value),
+      delete: async (key) => stored.delete(key),
+    };
+    const context = {
+      commonHeaders: {},
+      kvStore,
+      axios: {
+        get: async (url, config = {}) => {
+          const parsed = new URL(url);
+          calls.push({ url, config });
+          const response = responses[parsed.pathname];
+          if (response instanceof Error) throw response;
+          if (response === undefined) throw new Error("unexpected playlist request: " + parsed.pathname);
+          const body = typeof response === "function" ? response(calls.length) : response;
+          return { data: new TextEncoder().encode(body).buffer };
+        },
+      },
+    };
+    return { context, calls };
+  }
+
+  // The first endpoint is unreachable, so the automatic mode must use the
+  // second endpoint and stop as soon as that playlist supplies the channels.
+  const failoverMock = makeSourceContext({
+    [sourcePaths[0]]: new Error("API playlist timeout"),
+    [sourcePaths[1]]: playlist,
+    [sourcePaths[2]]: new Error("the third source should not be requested"),
+  });
+  const failoverPosts = await getPosts({
+    filter: "all", page: 1, providerContext: failoverMock.context,
+  });
+  assert.equal(failoverPosts.length, 5);
+  assert.deepEqual(failoverMock.calls.map((call) => new URL(call.url).pathname), [
+    sourcePaths[0], sourcePaths[1],
+  ], "Auto mode must move to the next source after a failed request and stop after the first usable playlist");
+  const failoverStreams = await getStream({
+    link: failoverPosts[0].link, type: "movie", providerContext: failoverMock.context,
+  });
+  assert.equal(failoverStreams.length, 2,
+    "playback should resolve channel alternatives from the successful fallback playlist");
+  assert.equal(failoverMock.calls.length, 2,
+    "playback should reuse the fallback playlist already loaded for channel metadata");
+
+  // Invalid M3U content is treated as a failed source just like a timeout.
+  const invalidFailoverMock = makeSourceContext({
+    [sourcePaths[0]]: "<html>temporary error</html>",
+    [sourcePaths[1]]: "#EXTM3U\n#EXTINF:-1 group-title=\"Movies\",Fallback Movie\nhttps://cdn.example/fallback.m3u8",
+    [sourcePaths[2]]: new Error("unused"),
+  });
+  const invalidPosts = await getPosts({
+    filter: "all", page: 1, providerContext: invalidFailoverMock.context,
+  });
+  assert.equal(invalidPosts[0].title, "Fallback Movie");
+  assert.deepEqual(invalidFailoverMock.calls.map((call) => new URL(call.url).pathname), [
+    sourcePaths[0], sourcePaths[1],
+  ]);
+
+  // A manual source selection is exclusive: it never silently switches to
+  // another URL, even when the selected endpoint fails.
+  const manualMock = makeSourceContext({
+    [sourcePaths[0]]: playlist,
+    [sourcePaths[1]]: playlist,
+    [sourcePaths[2]]: playlist,
+  }, "tv");
+  const manualPosts = await getPosts({
+    filter: "all", page: 1, providerContext: manualMock.context,
+  });
+  assert.equal(manualPosts.length, 5);
+  assert.deepEqual(manualMock.calls.map((call) => new URL(call.url).pathname), [sourcePaths[2]],
+    "manual source selection must request only its selected endpoint");
+
+  console.log("LiveTGTV automatic playlist failover tests passed: full playlist parsing, compact cached index, ten-item pagination, duplicate channel grouping, artwork, categories, search, cached playback lookup, and TTL-based stream refresh.");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

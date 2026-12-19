@@ -20,7 +20,7 @@ export async function getStream({ link, providerContext, signal, isDownload }: {
   if (isDownload) return [];
   const id = channelId(link);
   const matches = await resolveChannelRecords(id, providerContext, signal);
-  if (!matches.length) throw new Error("LiveTGTV: channel is no longer present in the TG Hub playlist");
+  if (!matches.length) throw new Error("LiveTGTV: channel was not found in any available playlist");
 
   const streams: Stream[] = [];
   const seen = new Set<string>();
@@ -30,7 +30,7 @@ export async function getStream({ link, providerContext, signal, isDownload }: {
     if (seen.has(fingerprint)) continue;
     seen.add(fingerprint);
     streams.push({
-      server: matches.length > 1 ? "TG Hub • " + channel.category + " • " + (streams.length + 1) : "TG Hub • " + channel.title,
+      server: matches.length > 1 ? "LiveTGTV • " + channel.category + " • " + (streams.length + 1) : "LiveTGTV • " + channel.title,
       link: channel.url,
       type: mediaType(channel.url, channel.manifestType),
       tag: channel.category,
