@@ -642,9 +642,16 @@ export async function findChannels(
   const byUrl = new Map(entries.map((entry) => [entry.url, entry]));
   const errors: Array<{ url: string; error: unknown }> = [];
 
+  // Resume from the earliest successful cached URL. This avoids retrying an
+  // already-failed earlier endpoint after the catalogue has fallen back.
+  const cachedIndexes = entries
+    .map((entry) => config.sources.findIndex((source) => source.url === entry.url))
+    .filter((index) => index >= 0);
+  const startIndex = cachedIndexes.length ? Math.min(...cachedIndexes) : 0;
+
   // A successful cached source is enough. Only walk to the next playlist when
   // this source is unavailable, malformed, empty, or lacks the selected ID.
-  for (const source of config.sources) {
+  for (const source of config.sources.slice(startIndex)) {
     let entry = byUrl.get(source.url);
     if (!entry) {
       try {
