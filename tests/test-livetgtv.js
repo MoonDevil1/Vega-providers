@@ -385,7 +385,7 @@ https://cdn.example/live/shared/entertainment.m3u8
   // Invalid M3U content is treated as a failed source just like a timeout.
   const invalidFailoverMock = makeSourceContext({
     [sourcePaths[0]]: "<html>temporary error</html>",
-    [sourcePaths[1]]: "#EXTM3U\\n#EXTINF:-1 group-title=\"Movies\",Fallback Movie\\nhttps://cdn.example/fallback.m3u8",
+    [sourcePaths[1]]: "#EXTM3U\n#EXTINF:-1 group-title=\"Movies\",Fallback Movie\nhttps://cdn.example/fallback.m3u8",
     [sourcePaths[2]]: new Error("unused"),
   });
   const invalidPosts = await getPosts({
