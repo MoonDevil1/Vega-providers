@@ -268,7 +268,7 @@ https://cdn.example/live/shared/entertainment.m3u8
   assert.equal(cachedChannels.length, 10);
   assert.equal(cachedMock.calls.length, 0,
     "channel metadata should be reused from the provider key-value store");
-  const savedSummaryCache = metadataStore.get("channelSummariesV1");
+  const savedSummaryCache = metadataStore.get("channelSummariesV2_auto");
   assert.ok(savedSummaryCache && savedSummaryCache.items.length > 0,
     "the compact channel index should be persisted");
   assert.ok(savedSummaryCache.items.every((item) => !Object.prototype.hasOwnProperty.call(item, "url")),
