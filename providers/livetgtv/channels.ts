@@ -1,6 +1,12 @@
 import { ProviderContext, StreamDrm } from "../types";
 
-export const playlistUrl = "https://tghub.lindahicks827.workers.dev/";
+export const playlistUrl = "https://livetvbytg.lovable.app/api/public/playlist.m3u";
+export const PLAYLIST_SOURCE_SETTING_KEY = "livetgtv_playlist_source";
+const PLAYLIST_SOURCES = [
+  { id: "api", url: "https://livetvbytg.lovable.app/api/public/playlist.m3u" },
+  { id: "playlist", url: "https://livetvbytg.lovable.app/playlist.m3u" },
+  { id: "tv", url: "https://livetvbytg.lovable.app/tv.m3u" },
+] as const;
 const linkPrefix = "livetgtv://channel/";
 const CACHE_MS = 45 * 1000;
 
@@ -26,19 +32,56 @@ export type ChannelSummary = Pick<
   "id" | "title" | "category" | "language" | "image" | "tvgId"
 > & { groups: string[] };
 
-type ChannelCache = { time: number; items: Channel[]; categories: string[]; languages: string[] };
-type PlaylistTextCache = { time: number; text: string };
-const PLAYLIST_TEXT_CACHE_KEY = "__vegaLiveTgPlaylistTextCacheV1";
+type PlaylistSource = { id: string; url: string };
+type PlaylistSourceConfig = { mode: string; sources: PlaylistSource[] };
+type PlaylistTextEntry = { url: string; text: string };
+type PlaylistTextCache = {
+  time: number;
+  mode: string;
+  entries: PlaylistTextEntry[];
+  complete: boolean;
+};
+type ChannelCache = {
+  time: number;
+  sourceMode: string;
+  sourceUrl: string;
+  items: Channel[];
+  categories: string[];
+  languages: string[];
+};
+type SummaryCache = { time: number; sourceMode: string; items: ChannelSummary[] };
+type StoredSummaryCache = { expiresAt: number; items: ChannelSummary[] };
+type PendingCache<T> = { mode: string; promise: Promise<T> };
+const PLAYLIST_TEXT_CACHE_KEY = "__vegaLiveTgPlaylistTextCacheV2";
 type CachedPlaylistContext = ProviderContext & { [key: string]: any };
 const cache = new WeakMap<ProviderContext, ChannelCache>();
-const pending = new WeakMap<ProviderContext, Promise<ChannelCache>>();
+const pending = new WeakMap<ProviderContext, PendingCache<ChannelCache>>();
 const playlistTextCache = new WeakMap<ProviderContext, PlaylistTextCache>();
+const SUMMARY_CACHE_MS = 5 * 60 * 1000;
+const SUMMARY_KV_CACHE_MS = 5 * 60 * 1000;
+const SUMMARY_KV_CACHE_PREFIX = "channelSummariesV2_";
+const summaryCache = new WeakMap<ProviderContext, SummaryCache>();
+const summaryPending = new WeakMap<ProviderContext, PendingCache<SummaryCache>>();
+let refreshSequence = 0;
 
-// Each provider method is built as a separate bundle. Store this short-lived
-// response on the shared ProviderContext so the catalogue and stream bundles
-// can reuse it without persisting stream URLs in KV storage.
-function savePlaylistText(context: ProviderContext, text: string): void {
-  const value = { time: Date.now(), text };
+async function getPlaylistSourceConfig(context: ProviderContext): Promise<PlaylistSourceConfig> {
+  let mode = "auto";
+  try {
+    mode = String((await context.kvStore?.get<string>(PLAYLIST_SOURCE_SETTING_KEY)) || "auto").trim().toLowerCase();
+  } catch { /* Default to automatic failover when settings are unavailable. */ }
+  if (mode === "api" || mode === "playlist" || mode === "tv") {
+    return { mode, sources: PLAYLIST_SOURCES.filter((source) => source.id === mode) };
+  }
+  return { mode: "auto", sources: [...PLAYLIST_SOURCES] };
+}
+
+function savePlaylistText(
+  context: ProviderContext,
+  entries: PlaylistTextEntry[],
+  mode: string,
+  complete: boolean,
+): void {
+  const value: PlaylistTextCache = { time: Date.now(), mode, entries, complete };
   playlistTextCache.set(context, value);
   try {
     Object.defineProperty(context, PLAYLIST_TEXT_CACHE_KEY, {
@@ -47,10 +90,10 @@ function savePlaylistText(context: ProviderContext, text: string): void {
   } catch { /* Frozen contexts retain the local WeakMap fallback. */ }
 }
 
-function getFreshPlaylistText(context: ProviderContext): PlaylistTextCache | undefined {
+function getFreshPlaylistText(context: ProviderContext, mode: string): PlaylistTextCache | undefined {
   const cached = (context as CachedPlaylistContext)[PLAYLIST_TEXT_CACHE_KEY] as PlaylistTextCache | undefined;
   const value = cached || playlistTextCache.get(context);
-  if (!value) return undefined;
+  if (!value || value.mode !== mode) return undefined;
   if (Date.now() - value.time >= CACHE_MS) {
     playlistTextCache.delete(context);
     try { delete (context as CachedPlaylistContext)[PLAYLIST_TEXT_CACHE_KEY]; } catch { /* Ignore immutable contexts. */ }
@@ -59,18 +102,9 @@ function getFreshPlaylistText(context: ProviderContext): PlaylistTextCache | und
   return value;
 }
 
-type SummaryCache = { time: number; items: ChannelSummary[] };
-type StoredSummaryCache = { expiresAt: number; items: ChannelSummary[] };
-// Channel metadata is stable; keep the compact index for five minutes. Stream
-// URLs are never stored here and are refreshed independently at playback time.
-const SUMMARY_CACHE_MS = 5 * 60 * 1000;
-const SUMMARY_KV_CACHE_MS = 5 * 60 * 1000;
-const SUMMARY_KV_CACHE_KEY = "channelSummariesV1";
-const summaryCache = new WeakMap<ProviderContext, SummaryCache>();
-const summaryPending = new WeakMap<ProviderContext, Promise<SummaryCache>>();
-let refreshSequence = 0;
-
 function clean(value: unknown): string {
+  return String(value ?? "").trim();
+}
   return String(value ?? "").trim();
 }
 
@@ -399,73 +433,109 @@ export function parsePlaylist(text: string, baseUrl = playlistUrl, targetId?: st
   return items;
 }
 
+async function requestPlaylistText(
+  context: ProviderContext,
+  source: PlaylistSource,
+  signal?: AbortSignal,
+  forceRefresh = false,
+): Promise<string> {
+  let requestUrl = source.url;
+  if (forceRefresh) {
+    requestUrl += (requestUrl.includes("?") ? "&" : "?") +
+      "_vega_refresh=" + Date.now() + "-" + (++refreshSequence);
+  }
+  const response = await context.axios.get(requestUrl, {
+    headers: {
+      ...context.commonHeaders,
+      Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
+      ...(forceRefresh ? { "Cache-Control": "no-cache, no-store, max-age=0", Pragma: "no-cache" } : {}),
+    },
+    responseType: "arraybuffer",
+    timeout: 30000,
+    maxRedirects: 5,
+    ...(signal ? { signal } : {}),
+  });
+  const text = decodeResponseText(response.data);
+  if (!text.replace(/^\\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
+    throw new Error("response is not a valid M3U playlist");
+  }
+  return text;
+}
+
+function sourceFailureMessage(errors: Array<{ url: string; error: unknown }>): string {
+  const details = errors.map(({ url, error }) =>
+    url + ": " + (error instanceof Error ? error.message : String(error)),
+  ).join(" | ");
+  return "LiveTGTV: all selected playlist sources failed. " + details;
+}
+
 async function load(context: ProviderContext, signal?: AbortSignal, forceRefresh = false): Promise<ChannelCache> {
+  const config = await getPlaylistSourceConfig(context);
   const cached = cache.get(context);
-  if (!forceRefresh && cached && Date.now() - cached.time < CACHE_MS) return cached;
-  const inFlight = !forceRefresh ? pending.get(context) : undefined;
-  if (inFlight) return inFlight;
+  if (!forceRefresh && cached && cached.sourceMode === config.mode && Date.now() - cached.time < CACHE_MS) return cached;
+  const active = pending.get(context);
+  if (!forceRefresh && active?.mode === config.mode) return active.promise;
+
   const request = (async () => {
-    let response;
-    try {
-      response = await context.axios.get(playlistUrl, {
-        headers: {
-          ...context.commonHeaders,
-          Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
-          ...(forceRefresh ? { "Cache-Control": "no-cache", Pragma: "no-cache" } : {}),
-        },
-        responseType: "arraybuffer", timeout: 60000, maxRedirects: 5,
-        ...(forceRefresh && signal ? { signal } : {}),
-      });
-    } catch (error) {
-      if (cached?.items.length) {
-        console.warn("[LiveTGTV] Using in-memory channel data after playlist request failed:", error);
-        return cached;
+    const errors: Array<{ url: string; error: unknown }> = [];
+    for (const source of config.sources) {
+      try {
+        const text = await requestPlaylistText(context, source, forceRefresh ? signal : undefined, forceRefresh);
+        const items = parsePlaylist(text, source.url);
+        if (!items.length) throw new Error("playlist contains no valid channel entries");
+        const result: ChannelCache = {
+          time: Date.now(),
+          sourceMode: config.mode,
+          sourceUrl: source.url,
+          items,
+          categories: Array.from(new Set(items.map((item) => item.category))).sort(),
+          languages: Array.from(new Set(items.map((item) => item.language).filter(Boolean))).sort(),
+        };
+        savePlaylistText(context, [{ url: source.url, text }], config.mode, false);
+        cache.set(context, result);
+        return result;
+      } catch (error) {
+        errors.push({ url: source.url, error });
+        console.warn("[LiveTGTV] Playlist source failed; trying the next source:", source.url, error);
+        if (signal?.aborted) throw error;
       }
-      throw error;
     }
-    const text = decodeResponseText(response.data);
-    if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
-      throw new Error("LiveTGTV: TG Hub did not return a valid M3U playlist");
+    if (!forceRefresh && cached?.sourceMode === config.mode && cached.items.length) {
+      console.warn("[LiveTGTV] Using in-memory channel data after all playlist sources failed.");
+      return cached;
     }
-    const items = parsePlaylist(text);
-    if (!items.length) throw new Error("LiveTGTV: TG Hub playlist contains no valid channels");
-    savePlaylistText(context, text);
-    const result = {
-      time: Date.now(), items,
-      categories: Array.from(new Set(items.map((item) => item.category))).sort(),
-      languages: Array.from(new Set(items.map((item) => item.language).filter(Boolean))).sort(),
-    };
-    cache.set(context, result);
-    return result;
+    throw sourceFailureMessage(errors);
   })();
-  if (!forceRefresh) pending.set(context, request);
+
+  if (!forceRefresh) pending.set(context, { mode: config.mode, promise: request });
   try { return await request; }
-  finally { if (!forceRefresh) pending.delete(context); }
+  finally {
+    if (!forceRefresh && pending.get(context)?.promise === request) pending.delete(context);
+  }
 }
 
 async function loadSummaries(context: ProviderContext): Promise<SummaryCache> {
+  const config = await getPlaylistSourceConfig(context);
   const cached = summaryCache.get(context);
-  if (cached && Date.now() - cached.time < SUMMARY_CACHE_MS) return cached;
+  if (cached && cached.sourceMode === config.mode && Date.now() - cached.time < SUMMARY_CACHE_MS) return cached;
   const active = summaryPending.get(context);
-  if (active) return active;
+  if (active?.mode === config.mode) return active.promise;
 
   const request = (async () => {
+    const cacheKey = SUMMARY_KV_CACHE_PREFIX + config.mode;
     let stale: StoredSummaryCache | undefined;
     if (context.kvStore) {
       try {
-        // Remove the older cache format, which also persisted temporary stream URLs.
         await context.kvStore.delete("channelMetadataV1");
+        await context.kvStore.delete("channelSummariesV1");
       } catch { /* Older clients may not expose cache deletion reliably. */ }
       try {
-        const stored = await context.kvStore.get<StoredSummaryCache>(SUMMARY_KV_CACHE_KEY);
+        const stored = await context.kvStore.get<StoredSummaryCache>(cacheKey);
         if (stored && Array.isArray(stored.items)) {
           const items = compactSummaries(stored.items);
           if (stored.expiresAt > Date.now()) {
-            const result = { time: Date.now(), items };
+            const result: SummaryCache = { time: Date.now(), sourceMode: config.mode, items };
             summaryCache.set(context, result);
-            try {
-              await context.kvStore.set(SUMMARY_KV_CACHE_KEY, { expiresAt: stored.expiresAt, items });
-            } catch { /* Keep using the clean in-memory copy. */ }
             return result;
           }
           stale = { ...stored, items };
@@ -475,63 +545,45 @@ async function loadSummaries(context: ProviderContext): Promise<SummaryCache> {
       }
     }
 
-    let response;
-    let requestError: unknown;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const errors: Array<{ url: string; error: unknown }> = [];
+    for (const source of config.sources) {
       try {
-        response = await context.axios.get(playlistUrl, {
-          headers: {
-            ...context.commonHeaders,
-            Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
-          },
-          responseType: "arraybuffer",
-          timeout: 60000,
-          maxRedirects: 5,
-        });
-        break;
-      } catch (error) {
-        requestError = error;
-        if (attempt === 0) await new Promise<void>((resolve) => setTimeout(resolve, 400));
-      }
-    }
-    if (!response) {
-      if (stale?.items.length) {
-        const result = { time: Date.now(), items: stale.items };
+        const text = await requestPlaylistText(context, source);
+        const items = compactSummaries(parsePlaylistSummaries(text, source.url));
+        if (!items.length) throw new Error("playlist contains no valid channel entries");
+        savePlaylistText(context, [{ url: source.url, text }], config.mode, false);
+        const result: SummaryCache = { time: Date.now(), sourceMode: config.mode, items };
         summaryCache.set(context, result);
-        console.warn("[LiveTGTV] Using saved channel summaries after playlist retries failed:", requestError);
+        if (context.kvStore) {
+          try {
+            await context.kvStore.set(cacheKey, {
+              expiresAt: Date.now() + SUMMARY_KV_CACHE_MS,
+              items,
+            } satisfies StoredSummaryCache);
+          } catch (error) {
+            console.warn("[LiveTGTV] Could not cache channel summaries:", error);
+          }
+        }
         return result;
-      }
-      throw requestError;
-    }
-    const text = decodeResponseText(response.data);
-    if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
-      throw new Error("LiveTGTV: TG Hub did not return a valid M3U playlist");
-    }
-    const items = compactSummaries(parsePlaylistSummaries(text));
-    if (!items.length) throw new Error("LiveTGTV: TG Hub playlist contains no valid channels");
-
-    // Keep the source response briefly in provider memory. Playback parses
-    // only the selected channel; persistent storage contains metadata only.
-    savePlaylistText(context, text);
-
-    const result = { time: Date.now(), items };
-    summaryCache.set(context, result);
-    if (context.kvStore) {
-      try {
-        await context.kvStore.set(SUMMARY_KV_CACHE_KEY, {
-          expiresAt: Date.now() + SUMMARY_KV_CACHE_MS,
-          items,
-        } satisfies StoredSummaryCache);
       } catch (error) {
-        console.warn("[LiveTGTV] Could not cache channel summaries:", error);
+        errors.push({ url: source.url, error });
+        console.warn("[LiveTGTV] Metadata source failed; trying the next playlist:", source.url, error);
       }
     }
-    return result;
+    if (stale?.items.length) {
+      const result: SummaryCache = { time: Date.now(), sourceMode: config.mode, items: stale.items };
+      summaryCache.set(context, result);
+      console.warn("[LiveTGTV] Using saved channel summaries after all playlist sources failed.");
+      return result;
+    }
+    throw sourceFailureMessage(errors);
   })();
 
-  summaryPending.set(context, request);
+  summaryPending.set(context, { mode: config.mode, promise: request });
   try { return await request; }
-  finally { summaryPending.delete(context); }
+  finally {
+    if (summaryPending.get(context)?.promise === request) summaryPending.delete(context);
+  }
 }
 
 export async function channelSummaries(context: ProviderContext): Promise<ChannelSummary[]> {
@@ -578,54 +630,38 @@ export function channelId(link: string): string {
   if (!String(link || "").startsWith(linkPrefix)) throw new Error("LiveTGTV: invalid channel link");
   try { return decodeURIComponent(link.slice(linkPrefix.length)); } catch { return link.slice(linkPrefix.length); }
 }
-export async function findChannels(id: string, context: ProviderContext, signal?: AbortSignal, forceRefresh = false): Promise<Channel[]> {
-  if (!forceRefresh) {
-    const savedPlaylist = getFreshPlaylistText(context);
-    if (savedPlaylist) return parsePlaylist(savedPlaylist.text, playlistUrl, id);
-    const items = await channels(context, signal);
-    const exact = items.filter((item) => item.id === id);
-    if (exact.length) return exact;
-    const separator = id.indexOf(":");
-    if (separator > 0) {
-      let legacyTvgId = id.slice(0, separator);
-      try { legacyTvgId = decodeURIComponent(legacyTvgId); } catch { /* Keep opaque ID. */ }
-      return items.filter((item) => normalize(item.tvgId) === normalize(legacyTvgId));
-    }
-    return [];
-  }
+export async function findChannels(
+  id: string,
+  context: ProviderContext,
+  signal?: AbortSignal,
+  forceRefresh = false,
+): Promise<Channel[]> {
+  const config = await getPlaylistSourceConfig(context);
+  const cached = forceRefresh ? undefined : getFreshPlaylistText(context, config.mode);
+  const entries: PlaylistTextEntry[] = cached ? [...cached.entries] : [];
+  const attempted = new Set(entries.map((entry) => entry.url));
+  const errors: Array<{ url: string; error: unknown }> = [];
 
-  let response;
-  let requestError: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const requestUrl = playlistUrl + (playlistUrl.includes("?") ? "&" : "?") +
-      "_vega_refresh=" + Date.now() + "-" + (++refreshSequence);
+  for (const source of config.sources) {
+    if (attempted.has(source.url)) continue;
     try {
-      response = await context.axios.get(requestUrl, {
-        headers: {
-          ...context.commonHeaders,
-          Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
-          "Cache-Control": "no-cache, no-store, max-age=0",
-          Pragma: "no-cache",
-        },
-        responseType: "arraybuffer",
-        timeout: 60000,
-        maxRedirects: 5,
-        ...(signal ? { signal } : {}),
-      });
-      break;
+      const text = await requestPlaylistText(context, source, signal, forceRefresh);
+      entries.push({ url: source.url, text });
+      attempted.add(source.url);
     } catch (error) {
-      requestError = error;
-      if (attempt === 0) await new Promise<void>((resolve) => setTimeout(resolve, 400));
+      errors.push({ url: source.url, error });
+      console.warn("[LiveTGTV] Playback source failed; trying the next playlist:", source.url, error);
+      if (signal?.aborted) throw error;
     }
   }
-  if (!response) throw requestError;
-  const text = decodeResponseText(response.data);
-  if (!text.replace(/^\uFEFF/, "").trimStart().startsWith("#EXTM3U")) {
-    throw new Error("LiveTGTV: TG Hub did not return a valid M3U playlist");
-  }
-  return parsePlaylist(text, playlistUrl, id);
-}
 
+  if (!entries.length) throw sourceFailureMessage(errors);
+  savePlaylistText(context, entries, config.mode, true);
+
+  // Collect matching channel entries from every reachable playlist. Vega can
+  // expose these as alternate servers if one channel's stream URL is unavailable.
+  return entries.flatMap((entry) => parsePlaylist(entry.text, entry.url, id));
+}
 export async function findChannel(id: string, context: ProviderContext, signal?: AbortSignal): Promise<ChannelSummary | undefined> {
   const items = await channelSummaries(context);
   const exact = items.filter((item) => item.id === id);
