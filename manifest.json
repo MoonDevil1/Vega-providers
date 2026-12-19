@@ -2,10 +2,11 @@
   {
     "display_name": "LiveTGTV",
     "value": "livetgtv",
-    "version": "1.7.21",
+    "version": "1.7.22",
     "icon": "https://livetgtv.lovable.app/favicon.ico",
     "type": "global",
-    "disabled": false
+    "disabled": false,
+    "hasSettings": true
   },
   {
     "display_name": "Jio TV Plus",
