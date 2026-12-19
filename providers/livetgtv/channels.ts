@@ -105,8 +105,6 @@ function getFreshPlaylistText(context: ProviderContext, mode: string): PlaylistT
 function clean(value: unknown): string {
   return String(value ?? "").trim();
 }
-  return String(value ?? "").trim();
-}
 
 export function decodeResponseText(data: unknown): string {
   if (typeof data === "string") return data;
