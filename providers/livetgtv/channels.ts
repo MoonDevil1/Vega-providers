@@ -638,6 +638,9 @@ export async function findChannels(
 ): Promise<Channel[]> {
   const config = await getPlaylistSourceConfig(context);
   const cached = forceRefresh ? undefined : getFreshPlaylistText(context, config.mode);
+  if (cached?.complete) {
+    return cached.entries.flatMap((entry) => parsePlaylist(entry.text, entry.url, id));
+  }
   const entries: PlaylistTextEntry[] = cached ? [...cached.entries] : [];
   const attempted = new Set(entries.map((entry) => entry.url));
   const errors: Array<{ url: string; error: unknown }> = [];
