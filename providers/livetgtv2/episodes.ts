@@ -1,5 +1,5 @@
 import { EpisodeLink, ProviderContext } from "../types";
-import { SiteChannel, channelLink, getSiteChannelPage } from "./channels";
+import { SiteChannel, channelLink, getSiteChannels } from "./channels";
 
 function parseSelection(value: string): { category?: string; currentId: string } {
   const parts = String(value || "").split("|");
@@ -22,16 +22,10 @@ export async function getEpisodes({ url, providerContext, signal }: {
   url: string; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<EpisodeLink[]> {
   const { category, currentId } = parseSelection(url);
-  const items: SiteChannel[] = [];
-  for (let page = 1; page <= 200; page++) {
-    const result = await getSiteChannelPage(providerContext, {
-      category,
-      page,
-      pageSize: 40,
-    }, signal);
-    items.push(...result.items);
-    if (!result.hasMore) break;
-  }
+  const all = await getSiteChannels(providerContext, signal);
+  const items: SiteChannel[] = category
+    ? all.filter((item) => item.category.toLowerCase() === category.toLowerCase())
+    : all;
   items.sort((a, b) => a.id === currentId ? -1 : b.id === currentId ? 1 : 0);
   return items.map((item) => ({
     title: item.title,
