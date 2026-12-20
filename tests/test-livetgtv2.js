@@ -132,10 +132,10 @@ function makeContext() {
   assert.equal(mock.calls.length, cachedCalls,
     "the compact channel index should persist between Desktop's separate provider worker calls");
 
-  const paginationBody = "#EXTM3U\\n" + Array.from({ length: 12 }, (_value, index) =>
+  const paginationBody = "#EXTM3U\n" + Array.from({ length: 12 }, (_value, index) =>
     '#EXTINF:-1 tvg-id="movie.page.' + index + '" group-title="Movies",Movie Page ' + (index + 1) +
-    "\\nhttps://media.user.example/movie/page-" + index + ".m3u8",
-  ).join("\\n");
+    "\nhttps://media.user.example/movie/page-" + index + ".m3u8",
+  ).join("\n");
   const paginationValues = new Map([[PLAYLIST_URL_SETTING_KEY, "https://user.example/pagination.m3u"]]);
   const paginationContext = {
     commonHeaders: {},
