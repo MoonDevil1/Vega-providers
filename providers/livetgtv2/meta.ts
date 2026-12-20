@@ -18,6 +18,9 @@ export async function getMeta({ link, providerContext, signal }: {
     tags: ["Live TV", channel.category, channel.language].filter(Boolean),
     linkList: [
       { title: "Now Playing", directLinks: [{ title: channel.title, link: channelLink(channel.id), type: "series" }] },
+      { title: "All Channels", episodesLink: "channels|all|" + encodeURIComponent(channel.id) },
+      { title: "Movies", episodesLink: "channels|category=Movies|" + encodeURIComponent(channel.id) },
+      { title: "Kids", episodesLink: "channels|category=Kids|" + encodeURIComponent(channel.id) },
     ],
   };
 }
