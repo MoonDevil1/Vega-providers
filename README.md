@@ -18,3 +18,13 @@ TG Hub currently returns one complete M3U document, not a paginated JSON API, an
 ## Jio TV Plus
 
 Jio TV Plus continues to use the configured CNCVerse manifest profile. Its implementation is unchanged by the LiveTGTV adapter.
+
+## LiveTGTV 2 (Windows-focused experiment)
+
+- The catalogue and artwork metadata come from the public LiveTVByTG M3U metadata feed. The provider reads only channel IDs, names, categories, languages and logo URLs from that feed; it never uses that feed's stream URLs or DRM values for playback.
+- Initial home shelves are Movies and Kids, with 10 channel cards per request.
+- Playback uses the user's own configurable M3U URL (default: TG Hub). The selected channel is matched by exact `tvg-id` first and normalized channel name second.
+- Only after selection does the provider fetch the user's playlist and extract the matching stream entry, including its User-Agent, Referer, Origin, Cookie, Authorization and supported ClearKey metadata.
+- Website metadata is about 0.8 MB in the checked response and contained 1,264 records, each with a `tvg-id` and `tvg-logo`. The homepage's 2,126 figure is not the count of that specific M3U endpoint.
+- Vega Desktop currently enforces an 8 MB maximum for a provider HTTP response. The provider does not bypass this application limit; a user's playback M3U larger than that still needs a Desktop-level change or a source that supports safe range/chunk requests.
+- This provider is separate from LiveTGTV and does not change the existing LiveTGTV or Jio TV Plus modules.
