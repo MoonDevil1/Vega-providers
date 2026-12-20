@@ -7,6 +7,7 @@ const INDEX_CACHE_KEY = "livetgtv2_metadata_index_v1";
 const INDEX_CACHE_MS = 5 * 60 * 1000;
 const RANGE_SIZE = 1024 * 1024;
 const MAX_PLAYLIST_BYTES = 32 * 1024 * 1024;
+const MAX_FULL_PLAYLIST_BYTES = 7 * 1024 * 1024;
 
 export interface LiveTg2Channel {
   id: string;
@@ -480,8 +481,8 @@ async function scanPlaylist(
   if (status < 200 || status >= 300) throw new Error("Playlist request failed with HTTP " + status + ".");
   const firstBytes = asBytes(first.data);
   if (status !== 206) {
-    if (firstBytes.byteLength > MAX_PLAYLIST_BYTES) {
-      throw new Error("Playlist exceeds the Windows-safe 32 MB scan limit.");
+    if (firstBytes.byteLength > MAX_FULL_PLAYLIST_BYTES) {
+      throw new Error("This playlist server does not support byte-range requests and its full response is too large for Vega Desktop. Use a playlist host that supports HTTP Range requests.");
     }
     processBytes(first.data, true);
     parser.push(decoder.decode());
