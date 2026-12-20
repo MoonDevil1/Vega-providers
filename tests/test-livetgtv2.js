@@ -127,7 +127,7 @@ function makeContext() {
 
   const invalidContext = {
     commonHeaders: {},
-    axios: { get: async () => ({ status: 200, data: new TextEncoder().encode("#EXTM3U\\n").buffer }) },
+    axios: { get: async () => ({ status: 200, data: new TextEncoder().encode("#EXTM3U\n").buffer }) },
     kvStore: { get: async () => "", set: async () => undefined },
   };
   await assert.rejects(
@@ -137,8 +137,8 @@ function makeContext() {
 
   // Force the playlist past the 1 MiB range boundary.
   const largeUrl = "https://user.example/large.m3u";
-  const largeBody = "#EXTM3U\\n#" + "x".repeat(1024 * 1024 + 100) +
-    '\\n#EXTINF:-1 tvg-id="movie.large" group-title="Movies",Large Movie\\nhttps://media.example/large.m3u8\\n';
+  const largeBody = "#EXTM3U\n#" + "x".repeat(1024 * 1024 + 100) +
+    '\n#EXTINF:-1 tvg-id="movie.large" group-title="Movies",Large Movie\nhttps://media.example/large.m3u8\n';
   const rangeContext = {
     commonHeaders: {},
     kvStore: {
