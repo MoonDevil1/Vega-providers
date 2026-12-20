@@ -139,6 +139,7 @@ function normalizeLogo(value: string, baseUrl: string): string {
   const raw = clean(value)
     .replace(/\\\//g, "/")
     .replace(/\\u0026/gi, "&")
+    .replace(/\\_/g, "_")
     .replace(/&amp;/gi, "&");
   if (!raw) return "";
   try {
@@ -545,6 +546,13 @@ function wantedCategory(value: string, category: string): boolean {
   return a === b;
 }
 
+function logoNameKey(value: string): string {
+  return normalize(value)
+    .replace(/\\b(?:hd|sd|fhd|uhd|4k|1080p)\\b/g, "")
+    .replace(/[^\\w\\u0900-\\u097f]+/g, " ")
+    .trim();
+}
+
 function mergeSummaries(items: ParsedSummary[], logos: ParsedSummary[]): LiveTg2Channel[] {
   const logoById = new Map<string, string>();
   const logoByName = new Map<string, string>();
@@ -552,7 +560,9 @@ function mergeSummaries(items: ParsedSummary[], logos: ParsedSummary[]): LiveTg2
     if (!item.logo) continue;
     if (!logoById.has(item.id)) logoById.set(item.id, item.logo);
     const nameKey = normalize(item.name);
+    const looseKey = logoNameKey(item.name);
     if (nameKey && !logoByName.has(nameKey)) logoByName.set(nameKey, item.logo);
+    if (looseKey && !logoByName.has(looseKey)) logoByName.set(looseKey, item.logo);
   }
 
   const map = new Map<string, LiveTg2Channel>();
@@ -561,7 +571,7 @@ function mergeSummaries(items: ParsedSummary[], logos: ParsedSummary[]): LiveTg2
     const categories = Array.from(new Set(groups.filter(isMoviesOrKids)));
     if (!categories.length) continue;
     const previous = map.get(item.id);
-    const siteLogo = logoById.get(item.id) || logoByName.get(normalize(item.name)) || "";
+    const siteLogo = logoById.get(item.id) || logoByName.get(normalize(item.name)) || logoByName.get(logoNameKey(item.name)) || "";
     const logo = siteLogo || item.logo;
     if (previous) {
       previous.categories = Array.from(new Set([...previous.categories, ...categories]));
