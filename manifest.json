@@ -16,5 +16,14 @@
     "type": "global",
     "hasSettings": true,
     "disabled": false
+  },
+  {
+    "display_name": "LiveTGTV 2 (Windows Test)",
+    "value": "livetgtv2",
+    "version": "2.0.0",
+    "icon": "https://livetvbytg.lovable.app/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "hasSettings": true
   }
 ]
