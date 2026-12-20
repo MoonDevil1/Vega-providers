@@ -117,6 +117,13 @@ function makeContext() {
   assert.equal(streams[0].link, "https://media.user.example/movie/index.m3u8");
   assert.equal(streams[0].headers["User-Agent"], "PlaylistAgent/1.0");
   assert.equal(streams[0].headers.Cookie, "session=test-cookie");
+  const kidsStreams = await getStream({ link: kids[0].link, type: "series", providerContext: mock.context });
+  assert.equal(kidsStreams[0].type, "mpd", "manifest hints from the user's M3U should be retained");
+  assert.equal(kidsStreams[0].headers["User-Agent"], "KidsAgent/2.0");
+  assert.deepEqual(kidsStreams[0].drm, {
+    type: "clearkey",
+    clearKeys: { "0123456789abcdef0123456789abcdef": "abcdef0123456789abcdef0123456789" },
+  });
   assert.ok(mock.calls.some((call) => call.url === SITE_METADATA_PLAYLIST));
   assert.ok(mock.calls.some((call) => call.url === userPlaylistUrl));
 
@@ -124,6 +131,30 @@ function makeContext() {
   await getPosts({ filter: "category:Movies", page: 1, providerContext: mock.context });
   assert.equal(mock.calls.length, cachedCalls,
     "the compact channel index should persist between Desktop's separate provider worker calls");
+
+  const paginationBody = "#EXTM3U\\n" + Array.from({ length: 12 }, (_value, index) =>
+    '#EXTINF:-1 tvg-id="movie.page.' + index + '" group-title="Movies",Movie Page ' + (index + 1) +
+    "\\nhttps://media.user.example/movie/page-" + index + ".m3u8",
+  ).join("\\n");
+  const paginationValues = new Map([[PLAYLIST_URL_SETTING_KEY, "https://user.example/pagination.m3u"]]);
+  const paginationContext = {
+    commonHeaders: {},
+    kvStore: {
+      get: async (key) => paginationValues.get(key),
+      set: async (key, value) => paginationValues.set(key, value),
+    },
+    axios: {
+      get: async (url) => {
+        const body = url === SITE_METADATA_PLAYLIST ? websitePlaylist : paginationBody;
+        const bytes = new TextEncoder().encode(body);
+        return { status: 200, data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+      },
+    },
+  };
+  const firstTen = await getPosts({ filter: "category:Movies", page: 1, providerContext: paginationContext });
+  const nextTwo = await getPosts({ filter: "category:Movies", page: 2, providerContext: paginationContext });
+  assert.equal(firstTen.length, 10, "Windows cards should be returned in batches of ten");
+  assert.equal(nextTwo.length, 2, "the next page should return only the remaining two channels");
 
   const invalidContext = {
     commonHeaders: {},
