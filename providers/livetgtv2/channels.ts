@@ -548,8 +548,8 @@ function wantedCategory(value: string, category: string): boolean {
 
 function logoNameKey(value: string): string {
   return normalize(value)
-    .replace(/\\b(?:hd|sd|fhd|uhd|4k|1080p)\\b/g, "")
-    .replace(/[^\\w\\u0900-\\u097f]+/g, " ")
+    .replace(/\b(?:hd|sd|fhd|uhd|4k|1080p)\b/g, "")
+    .replace(/[^\w\u0900-\u097f]+/g, " ")
     .trim();
 }
 
