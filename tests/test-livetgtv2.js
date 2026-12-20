@@ -1,9 +1,8 @@
 const assert = require("node:assert/strict");
 const { catalog, genres } = require("../dist/livetgtv2/catalog.js");
-const { getPosts, getSearchPosts, parseSiteMetadataPlaylist } = require("../dist/livetgtv2/posts.js");
+const { getPosts, getSearchPosts, parseSiteMetadataPlaylist, PLAYLIST_SETTING_KEY, DEFAULT_PLAYLIST_URL } = require("../dist/livetgtv2/posts.js");
 const { getStream } = require("../dist/livetgtv2/stream.js");
 const { getSettingsSchema } = require("../dist/livetgtv2/settings.js");
-const { PLAYLIST_SETTING_KEY, DEFAULT_PLAYLIST_URL } = require("../dist/livetgtv2/channels.js");
 
 const siteEntries = [
   ...Array.from({ length: 11 }, (_item, i) => ({
