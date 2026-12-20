@@ -10,6 +10,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "tests/test-livetgtv.js"
+      - "tests/test-livetgtv2.js"
       - "tests/test-jiotv-plus.js"
       - "tests/test-providers.js"
       - ".github/workflows/build.yml"
@@ -62,6 +63,12 @@ jobs:
           test -s dist/livetgtv/stream.js
           test -s dist/livetgtv/episodes.js
           test -s dist/livetgtv/catalog.js
+          test -s dist/livetgtv2/posts.js
+          test -s dist/livetgtv2/meta.js
+          test -s dist/livetgtv2/stream.js
+          test -s dist/livetgtv2/episodes.js
+          test -s dist/livetgtv2/catalog.js
+          test -s dist/livetgtv2/settings.js
           test -s dist/jiotvplus/posts.js
           test -s dist/jiotvplus/meta.js
           test -s dist/jiotvplus/stream.js
@@ -70,6 +77,8 @@ jobs:
           test -s dist/jiotvplus/settings.js
       - name: Run LiveTGTV playlist regression tests
         run: node tests/test-livetgtv.js
+      - name: Run LiveTGTV2 Windows playlist and metadata tests
+        run: node tests/test-livetgtv2.js
       - name: Run Jio TV Plus tests
         run: node tests/test-jiotv-plus.js
       - name: Probe TG Hub source and range support
@@ -98,7 +107,7 @@ jobs:
           fi
       - name: Validate generated JavaScript syntax
         run: |
-          for file in dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/episodes.js dist/livetgtv/stream.js dist/jiotvplus/catalog.js dist/jiotvplus/posts.js dist/jiotvplus/meta.js dist/jiotvplus/episodes.js dist/jiotvplus/stream.js dist/jiotvplus/settings.js; do
+          for file in dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/episodes.js dist/livetgtv/stream.js dist/livetgtv2/catalog.js dist/livetgtv2/posts.js dist/livetgtv2/meta.js dist/livetgtv2/episodes.js dist/livetgtv2/stream.js dist/livetgtv2/settings.js dist/jiotvplus/catalog.js dist/jiotvplus/posts.js dist/jiotvplus/meta.js dist/jiotvplus/episodes.js dist/jiotvplus/stream.js dist/jiotvplus/settings.js; do
             node --check "$file"
           done
       - name: Publish generated provider bundles
@@ -120,13 +129,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           LIVETGTV_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'livetgtv').version")"
+          LIVETGTV2_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'livetgtv2').version")"
           JIOTV_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'jiotvplus').version")"
-          TAG="vega-providers-livetgtv-$LIVETGTV_VERSION-jiotvplus-$JIOTV_VERSION"
+          TAG="vega-providers-livetgtv-$LIVETGTV_VERSION-livetgtv2-$LIVETGTV2_VERSION-jiotvplus-$JIOTV_VERSION"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists."
             exit 0
           fi
           gh release create "$TAG" \
             --target "$(git rev-parse HEAD)" \
-            --title "LiveTGTV $LIVETGTV_VERSION + Jio TV Plus $JIOTV_VERSION" \
-            --notes "LiveTGTV reuses a short-lived TG Hub playlist response for playback while keeping persistent cache metadata-only. Jio TV Plus now assigns channels to the correct shelves from their encoded category metadata. Bundles are generated and validated by this workflow."
+            --title "LiveTGTV $LIVETGTV_VERSION + LiveTGTV2 $LIVETGTV2_VERSION + Jio TV Plus $JIOTV_VERSION" \
+            --notes "LiveTGTV2 uses LiveTVByTG metadata and user-owned playlist playback. LiveTGTV and Jio TV Plus remain independent. Bundles are generated and validated by this workflow."
