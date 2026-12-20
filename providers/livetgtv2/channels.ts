@@ -443,7 +443,25 @@ async function scanPlaylist(
 ): Promise<Array<ParsedSummary | LiveTg2StreamEntry>> {
   const parser = createParser(url, mode, targetId);
   const decoder = new TextDecoder("utf-8");
-  const processResponse = (data: unknown) => parser.push(decoder.decode(asBytes(data), { stream: true }));
+  let decoderCarry = new Uint8Array(0);
+  const processBytes = (data: unknown, final = false) => {
+    const incoming = asBytes(data);
+    const bytes = new Uint8Array(decoderCarry.length + incoming.length);
+    bytes.set(decoderCarry, 0);
+    bytes.set(incoming, decoderCarry.length);
+    let safeEnd = bytes.length;
+    if (!final && safeEnd > 0) {
+      let lead = safeEnd - 1;
+      while (lead >= 0 && (bytes[lead] & 0xc0) === 0x80) lead--;
+      if (lead >= 0) {
+        const firstByte = bytes[lead];
+        const expected = firstByte < 0x80 ? 1 : firstByte < 0xe0 ? 2 : firstByte < 0xf0 ? 3 : 4;
+        if (safeEnd - lead < expected) safeEnd = lead;
+      }
+    }
+    parser.push(decoder.decode(bytes.subarray(0, safeEnd)));
+    decoderCarry = bytes.slice(safeEnd);
+  };
   const request = (start: number, end: number) => context.axios.get(url, {
     headers: {
       ...context.commonHeaders,
@@ -464,7 +482,7 @@ async function scanPlaylist(
     if (firstBytes.byteLength > MAX_PLAYLIST_BYTES) {
       throw new Error("Playlist exceeds the Windows-safe 32 MB scan limit.");
     }
-    processResponse(first.data);
+    processBytes(first.data, true);
     parser.push(decoder.decode());
     return parser.finish();
   }
@@ -474,16 +492,17 @@ async function scanPlaylist(
     throw new Error("Playlist server returned an invalid byte-range response.");
   }
   let consumed = 0;
-  processResponse(first.data);
+  processBytes(first.data);
   consumed += firstBytes.byteLength;
   let next = range.end + 1;
   let total = range.total;
+  let lastChunkSize = firstBytes.byteLength;
 
   if (total !== null && total > MAX_PLAYLIST_BYTES) {
     throw new Error("Playlist exceeds the Windows-safe 32 MB scan limit.");
   }
 
-  while ((total !== null && next < total) || (total === null && firstBytes.byteLength === RANGE_SIZE)) {
+  while ((total !== null && next < total) || (total === null && lastChunkSize === RANGE_SIZE)) {
     if (consumed >= MAX_PLAYLIST_BYTES) throw new Error("Playlist exceeds the Windows-safe 32 MB scan limit.");
     const end = Math.min(next + RANGE_SIZE - 1, total === null ? next + RANGE_SIZE - 1 : total - 1);
     const response = await request(next, end);
@@ -497,8 +516,9 @@ async function scanPlaylist(
     }
     const bytes = asBytes(response.data);
     if (!bytes.byteLength) break;
-    processResponse(response.data);
+    processBytes(response.data);
     consumed += bytes.byteLength;
+    lastChunkSize = bytes.byteLength;
     next = range.end + 1;
     if (range.total !== null) total = range.total;
     else if (bytes.byteLength < RANGE_SIZE) total = next;
@@ -507,7 +527,7 @@ async function scanPlaylist(
     }
   }
 
-  parser.push(decoder.decode());
+  processBytes(new Uint8Array(0), true);
   return parser.finish();
 }
 
