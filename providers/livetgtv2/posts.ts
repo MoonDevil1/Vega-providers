@@ -42,4 +42,4 @@ export async function getSearchPosts({ searchQuery, page = 1, providerContext, s
   return result.items.map(toPost);
 }
 
-export { getSiteChannels, getSiteChannelPage, parseSiteMetadataPlaylist } from "./channels";
+export { getSiteChannels, getSiteChannelPage, parseSiteMetadataPlaylist, DEFAULT_PLAYLIST_URL, PLAYLIST_SETTING_KEY } from "./channels";
