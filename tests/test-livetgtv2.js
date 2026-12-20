@@ -40,6 +40,8 @@ https://user-streams.example/movie-1/index.mpd
 https://backup-streams.example/movie-1/index.m3u8
 #EXTINF:-1 tvg-id="kids.0" tvg-name="Kids Channel 1" group-title="My Kids",Kids Channel 1
 https://user-streams.example/kids-1/index.m3u8
+#EXTINF:-1 tvg-id="user.kids.second" tvg-name="Kids Channel 2" group-title="My Kids",Kids Channel 2
+https://user-streams.example/kids-2/index.m3u8
 `;
 
 function makeContext() {
@@ -130,7 +132,16 @@ function makeContext() {
     "https://user-streams.example/kids-1/index.m3u8",
   ]);
 
-  assert.equal(mock.calls.filter((call) => call.url === "https://my-playlist.example/list.m3u").length, 2,
+  const nameFallback = await getStream({
+    link: kids[1].link,
+    type: "series",
+    providerContext: mock.context,
+  });
+  assert.deepEqual(nameFallback.map((item) => item.link), [
+    "https://user-streams.example/kids-2/index.m3u8",
+  ], "normalized channel names should be a fallback when the user playlist tvg-id differs");
+
+  assert.equal(mock.calls.filter((call) => call.url === "https://my-playlist.example/list.m3u").length, 3,
     "the user's playback playlist is fetched only after channel selection");
   assert.ok(mock.calls.every((call) => !call.url.includes("site-streams.example")));
 
