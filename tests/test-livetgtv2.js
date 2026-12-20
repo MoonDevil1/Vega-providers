@@ -10,7 +10,7 @@ const {
   channelId,
   parsePlaylistMetadata,
   parsePlaylistStreams,
-} = require("../dist/livetgtv2/channels.js");
+} = require("../dist/livetgtv2/posts.js");
 
 const userPlaylistUrl = "https://user.example/my-own-playlist.m3u";
 const websitePlaylist = [
