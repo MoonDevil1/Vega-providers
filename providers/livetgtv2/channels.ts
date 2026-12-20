@@ -191,13 +191,33 @@ function parseVlcOption(raw: string, headers: Record<string, string>): void {
 
 function parseClearKeys(value: string): Record<string, string> {
   const result: Record<string, string> = {};
-  for (const pair of clean(value).split(",")) {
+  const raw = clean(value);
+  try {
+    const parsed = JSON.parse(raw);
+    const entries = Array.isArray(parsed?.keys) ? parsed.keys : [];
+    const decodeHex = (input: string) => {
+      try {
+        let encoded = input.replace(/-/g, "+").replace(/_/g, "/");
+        encoded += "=".repeat((4 - encoded.length % 4) % 4);
+        const binary = atob(encoded);
+        return Array.from(binary).map((char) => ("0" + char.charCodeAt(0).toString(16)).slice(-2)).join("");
+      } catch { return ""; }
+    };
+    for (const entry of entries) {
+      if (entry?.kty !== "oct" || typeof entry.kid !== "string" || typeof entry.k !== "string") continue;
+      const kid = /^[a-f\d]{32}$/i.test(entry.kid) ? entry.kid : decodeHex(entry.kid);
+      const key = /^[a-f\d]{32}$/i.test(entry.k) ? entry.k : decodeHex(entry.k);
+      if (/^[a-f\d]{32}$/i.test(kid) && /^[a-f\d]{32}$/i.test(key)) {
+        result[kid.toLowerCase()] = key.toLowerCase();
+      }
+    }
+  } catch { /* Kodi's KID:KEY form is handled below. */ }
+  for (const pair of raw.split(",")) {
     const match = pair.trim().match(/^([a-f\d]{32}):([a-f\d]{32})$/i);
     if (match) result[match[1].toLowerCase()] = match[2].toLowerCase();
   }
   return result;
 }
-
 function parseDrm(properties: Record<string, string>): { drm?: StreamDrm; unsupported: boolean } {
   const kind = clean(properties["inputstream.adaptive.license_type"]).toLowerCase();
   const license = clean(properties["inputstream.adaptive.license_key"]);
