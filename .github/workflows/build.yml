@@ -10,6 +10,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "tests/test-livetgtv.js"
+      - "tests/test-livetgtv2.js"
       - "tests/test-jiotv-plus.js"
       - "tests/test-providers.js"
       - ".github/workflows/build.yml"
@@ -62,6 +63,12 @@ jobs:
           test -s dist/livetgtv/stream.js
           test -s dist/livetgtv/episodes.js
           test -s dist/livetgtv/catalog.js
+          test -s dist/livetgtv2/posts.js
+          test -s dist/livetgtv2/meta.js
+          test -s dist/livetgtv2/stream.js
+          test -s dist/livetgtv2/episodes.js
+          test -s dist/livetgtv2/catalog.js
+          test -s dist/livetgtv2/settings.js
           test -s dist/jiotvplus/posts.js
           test -s dist/jiotvplus/meta.js
           test -s dist/jiotvplus/stream.js
@@ -70,6 +77,8 @@ jobs:
           test -s dist/jiotvplus/settings.js
       - name: Run LiveTGTV playlist regression tests
         run: node tests/test-livetgtv.js
+      - name: Run LiveTGTV2 Windows parser tests
+        run: node tests/test-livetgtv2.js
       - name: Run Jio TV Plus tests
         run: node tests/test-jiotv-plus.js
       - name: Probe TG Hub source and range support
@@ -98,7 +107,7 @@ jobs:
           fi
       - name: Validate generated JavaScript syntax
         run: |
-          for file in dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/episodes.js dist/livetgtv/stream.js dist/jiotvplus/catalog.js dist/jiotvplus/posts.js dist/jiotvplus/meta.js dist/jiotvplus/episodes.js dist/jiotvplus/stream.js dist/jiotvplus/settings.js; do
+          for file in dist/livetgtv2/catalog.js dist/livetgtv2/posts.js dist/livetgtv2/meta.js dist/livetgtv2/episodes.js dist/livetgtv2/stream.js dist/livetgtv2/settings.js dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/episodes.js dist/livetgtv/stream.js dist/jiotvplus/catalog.js dist/jiotvplus/posts.js dist/jiotvplus/meta.js dist/jiotvplus/episodes.js dist/jiotvplus/stream.js dist/jiotvplus/settings.js; do
             node --check "$file"
           done
       - name: Publish generated provider bundles
