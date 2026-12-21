@@ -11,11 +11,10 @@ export async function getSettingsSchema({
       key: PLAYLIST_SOURCE_SETTING_KEY,
       type: "select",
       label: "Playlist Source",
-      description: "Auto tries TG Hub first, then the alternate playlist URLs if a source fails. Choose one source to use it exclusively.",
+      description: "Auto tries the API playlist first, then playlist.m3u, then tv.m3u when a source is offline or invalid.",
       defaultValue: "auto",
       options: [
-        { label: "Auto (TG Hub first)", value: "auto" },
-        { label: "TG Hub playlist", value: "tghub" },
+        { label: "Auto (API playlist first)", value: "auto" },
         { label: "API playlist", value: "api" },
         { label: "playlist.m3u", value: "playlist" },
         { label: "tv.m3u", value: "tv" },
