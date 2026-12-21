@@ -2,7 +2,7 @@
   {
     "display_name": "LiveTGTV",
     "value": "livetgtv",
-    "version": "1.7.23",
+    "version": "1.7.24",
     "icon": "https://livetgtv.lovable.app/favicon.ico",
     "type": "global",
     "disabled": false,
@@ -20,7 +20,7 @@
   {
     "display_name": "LiveTGTV 2 (Windows)",
     "value": "livetgtv2",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "icon": "https://livetvbytg.lovable.app/favicon.ico",
     "type": "global",
     "disabled": false,
