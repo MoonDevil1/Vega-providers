@@ -20,6 +20,7 @@ https://cdn.example/live/star/index.m3u8?token=abc
 #EXTHTTP:{"Cookie":"session=abc","Origin":"https://provider.example","Referer":"https://provider.example/live"}
 https://cdn.example/live/cnbc/stream.mpd
 #EXTINF:-1 group-title="Entertainment",Colors HD
+#KODIPROP:inputstream.adaptive.manifest_type=mpd
 https://cdn.example/live/colors/live.m3u8|User-Agent=Mozilla%2F5.0%20%28Linux%3B%20Android%2014%3B%20wv%29%20AppleWebKit%2F537.36&Referer=https%3A%2F%2Fprovider.example%2Fwatch
 #EXTINF:-1 tvg-id="zee.cinema" tvg-logo="https://logos.example/zee.png" group-title="Movies",Zee Cinema HD
 #KODIPROP:inputstream.adaptive.manifest\\_type=mpd
@@ -78,6 +79,8 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.equal(parsed[1].headers.Origin, "https://provider.example");
   assert.equal(parsed[2].headers["User-Agent"], "Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36");
   assert.equal(parsed[2].headers.Referer, "https://provider.example/watch");
+  assert.equal(parsed[2].manifestType, "mpd",
+    "the fixture reproduces a playlist that incorrectly labels an HLS URL as DASH");
   assert.equal(parsed[3].manifestType, "mpd");
   assert.deepEqual(parsed[3].drm, { type: "clearkey", clearKeys: { [clearKeyId]: clearKey } });
   assert.equal(parsed[5].requiresAuthorization, true);
@@ -171,6 +174,11 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   assert.equal(streams[1].link, "https://backup.example/live/star/index.m3u8");
   assert.equal(streams[1].headers.Origin, "https://backup.example");
 
+  const colorsLink = posts.find((item) => item.title === "Colors HD").link;
+  const colorsStreams = await getStream({ link: colorsLink, type: "movie", providerContext: mock.context });
+  assert.equal(colorsStreams[0].type, "m3u8",
+    "the .m3u8 URL must override the playlist's incorrect manifest_type=mpd hint");
+
   const zeeLink = posts.find((item) => item.title === "Zee Cinema HD").link;
   const zeeStreams = await getStream({ link: zeeLink, type: "movie", providerContext: mock.context });
   assert.equal(zeeStreams.length, 1);
@@ -183,7 +191,7 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
     /Cookie or Authorization headers that are missing/,
   );
   assert.deepEqual(await getStream({ link: posts[0].link, type: "movie", providerContext: mock.context, isDownload: true }), []);
-  assert.equal(mock.calls.length, callsBeforePlayback + 3,
+  assert.equal(mock.calls.length, callsBeforePlayback + 4,
     "each channel playback lookup must refresh the playlist, while download requests must not");
   assert.ok(mock.calls.slice(callsBeforePlayback).every((call) => {
     const url = new URL(call.url);

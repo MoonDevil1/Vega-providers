@@ -3,14 +3,18 @@ import { channelId } from "./channels";
 import { resolveChannelRecords } from "./api";
 
 function mediaType(url: string, hint = ""): string {
-  const kind = String(hint || "").toLowerCase();
-  if (kind === "mpd" || kind === "dash") return "mpd";
-  if (kind === "hls" || kind === "m3u8") return "m3u8";
+  // The actual manifest URL is authoritative. Some playlists incorrectly label
+  // every entry as DASH even when the URL points to an HLS .m3u8 manifest.
   try {
     const path = new URL(url).pathname.toLowerCase();
     if (path.endsWith(".mpd")) return "mpd";
+    if (path.endsWith(".m3u8")) return "m3u8";
     if (path.endsWith(".mp4") || path.endsWith(".m4v")) return "mp4";
   } catch { /* Invalid URLs are filtered while parsing the playlist. */ }
+
+  const kind = String(hint || "").toLowerCase();
+  if (kind === "mpd" || kind === "dash") return "mpd";
+  if (kind === "hls" || kind === "m3u8") return "m3u8";
   return "m3u8";
 }
 
