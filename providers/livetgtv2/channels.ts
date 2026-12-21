@@ -1,7 +1,7 @@
 import { ProviderContext, StreamDrm } from "../types";
 
 export const SITE_METADATA_URL = "https://livetvbytg.lovable.app/api/public/playlist.m3u";
-export const DEFAULT_PLAYLIST_URL = "https://tghub.lindahicks827.workers.dev/";
+export const DEFAULT_PLAYLIST_URL = SITE_METADATA_URL;
 export const PLAYLIST_SETTING_KEY = "livetgtv2_playlist_url";
 
 const METADATA_CACHE_KEY = "livetgtv2_site_metadata_v1";
@@ -26,7 +26,7 @@ export interface ResolvedChannelSource {
   category: string;
 }
 
-type StoredMetadata = { expiresAt: number; items: SiteChannel[] };
+type StoredMetadata = { expiresAt: number; playlistUrl: string; items: SiteChannel[] };
 let playlistRefreshSequence = 0;
 
 function clean(value: unknown): string {
@@ -343,11 +343,12 @@ async function fetchPlaylistText(
 }
 
 export async function getSiteChannels(context: ProviderContext, signal?: AbortSignal): Promise<SiteChannel[]> {
+  const playlistUrl = await getUserPlaylistUrl(context);
   let stale: SiteChannel[] | undefined;
   if (context.kvStore) {
     try {
       const saved = await context.kvStore.get<StoredMetadata>(METADATA_CACHE_KEY);
-      if (saved && Array.isArray(saved.items)) {
+      if (saved && saved.playlistUrl === playlistUrl && Array.isArray(saved.items)) {
         stale = saved.items;
         if (saved.expiresAt > Date.now()) return saved.items;
       }
@@ -355,13 +356,14 @@ export async function getSiteChannels(context: ProviderContext, signal?: AbortSi
   }
 
   try {
-    const playlist = await fetchPlaylistText(context, SITE_METADATA_URL, signal);
+    const playlist = await fetchPlaylistText(context, playlistUrl, signal);
     const items = parseSiteMetadataPlaylist(playlist);
     if (!items.length) throw new Error("site metadata feed contains no channel records");
     if (context.kvStore) {
       try {
         await context.kvStore.set(METADATA_CACHE_KEY, {
           expiresAt: Date.now() + METADATA_CACHE_MS,
+          playlistUrl,
           items,
         } satisfies StoredMetadata);
       } catch { /* The live result remains usable if KV storage is unavailable. */ }
@@ -369,7 +371,7 @@ export async function getSiteChannels(context: ProviderContext, signal?: AbortSi
     return items;
   } catch (error) {
     if (stale?.length) return stale;
-    throw new Error("LiveTGTV2: could not load channel artwork metadata from livetvbytg: " +
+    throw new Error("LiveTGTV2: could not load channels from the configured M3U playlist: " +
       (error instanceof Error ? error.message : String(error)));
   }
 }
