@@ -1,12 +1,15 @@
 import { Info, ProviderContext } from "../types";
-import { channelId, channelLink, getSiteChannel } from "./channels";
+import { channelId, channelLink, getSiteChannel, getSiteChannels } from "./channels";
 
 export async function getMeta({ link, providerContext, signal }: {
   link: string; providerContext: ProviderContext; signal?: AbortSignal;
 }): Promise<Info> {
   const id = channelId(link);
   const channel = await getSiteChannel(providerContext, id, signal);
-  if (!channel) throw new Error("LiveTGTV2: channel is no longer present in the site metadata catalogue");
+  if (!channel) throw new Error("LiveTGTV2: channel is no longer present in the configured playlist");
+
+  const categories = Array.from(new Set((await getSiteChannels(providerContext, signal))
+    .map((item) => item.category.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
 
   return {
     title: channel.title,
@@ -19,8 +22,10 @@ export async function getMeta({ link, providerContext, signal }: {
     linkList: [
       { title: "Now Playing", directLinks: [{ title: channel.title, link: channelLink(channel.id), type: "series" }] },
       { title: "All Channels", episodesLink: "channels|all|" + encodeURIComponent(channel.id) },
-      { title: "Movies", episodesLink: "channels|category=Movies|" + encodeURIComponent(channel.id) },
-      { title: "Kids", episodesLink: "channels|category=Kids|" + encodeURIComponent(channel.id) },
+      ...categories.map((category) => ({
+        title: category,
+        episodesLink: "channels|category=" + encodeURIComponent(category) + "|" + encodeURIComponent(channel.id),
+      })),
     ],
   };
 }

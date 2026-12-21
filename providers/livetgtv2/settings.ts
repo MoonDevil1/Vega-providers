@@ -8,8 +8,8 @@ export async function getSettingsSchema({ providerContext: _providerContext }: {
     {
       key: PLAYLIST_SETTING_KEY,
       type: "text",
-      label: "Playback playlist URL",
-      description: "The channel catalogue and logos come from LiveTVByTG. Playback URLs and request headers are resolved only from this playlist.",
+      label: "M3U playlist URL",
+      description: "This single M3U playlist supplies all home categories, channel names, logos and playback streams.",
       defaultValue: DEFAULT_PLAYLIST_URL,
       placeholder: "https://your-playlist.example/playlist.m3u",
     },
