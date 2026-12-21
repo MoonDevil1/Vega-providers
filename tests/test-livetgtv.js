@@ -183,12 +183,13 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
     /Cookie or Authorization headers that are missing/,
   );
   assert.deepEqual(await getStream({ link: posts[0].link, type: "movie", providerContext: mock.context, isDownload: true }), []);
-  assert.equal(mock.calls.length, callsBeforePlayback,
-    "playback lookups should reuse the playlist response already held in provider memory");
-  assert.ok(mock.calls.every((call) => {
+  assert.equal(mock.calls.length, callsBeforePlayback + 3,
+    "each channel playback lookup must refresh the playlist, while download requests must not");
+  assert.ok(mock.calls.slice(callsBeforePlayback).every((call) => {
     const url = new URL(call.url);
-    return url.origin + url.pathname === playlistUrl && !url.searchParams.has("_vega_refresh");
-  }), "normal catalogue and playback loading should not force a second uncached playlist download");
+    return url.origin + url.pathname === playlistUrl && url.searchParams.has("_vega_refresh") &&
+      call.config.headers["Cache-Control"] === "no-cache, no-store, max-age=0";
+  }), "playback resolution must bypass HTTP and in-memory playlist caches");
 
   const groupedPlaylist = `#EXTM3U
 #EXTINF:-1 tvg-id="shared.channel" group-title="Kids",Shared Channel
@@ -402,6 +403,7 @@ https://cdn.example/live/shared/entertainment.m3u8
     [sourcePaths[0]]: playlist,
     [sourcePaths[1]]: playlist,
     [sourcePaths[2]]: playlist,
+    [sourcePaths[3]]: playlist,
   }, "tv");
   const manualPosts = await getPosts({
     filter: "all", page: 1, providerContext: manualMock.context,
