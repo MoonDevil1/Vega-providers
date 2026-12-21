@@ -3,7 +3,10 @@ import { ProviderContext, StreamDrm } from "../types";
 export const playlistUrl = "https://livetvbytg.lovable.app/api/public/playlist.m3u";
 
 // Android 10 request profile from the supplied TG IPTV APK.
-export const ANDROID_USER_AGENT = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+// APK WebView identity used for playlist/API retrieval (Chrome 120, not 126).
+export const ANDROID_USER_AGENT = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+// TG Hub's Android stream profile is distinct from its playlist-fetching WebView UA.
+export const PLAYBACK_USER_AGENT = "PlayTV/7.1.5";
 export const PLAYLIST_SOURCE_SETTING_KEY = "livetgtv_playlist_source";
 const PLAYLIST_SOURCES = [
   { id: "api", url: playlistUrl },
