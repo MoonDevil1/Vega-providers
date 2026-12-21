@@ -26,3 +26,6 @@ export async function getMeta({ link, providerContext, signal }: {
         title: category,
         episodesLink: "channels|category=" + encodeURIComponent(category) + "|" + encodeURIComponent(channel.id),
       })),
+    ],
+  };
+}
