@@ -334,9 +334,17 @@ export function parsePlaylistSummaries(text: string, baseUrl = playlistUrl): Cha
 
 function mediaUrl(raw: string, headers: Record<string, string>, baseUrl: string): string {
   const pipe = raw.indexOf("|");
-  const address = pipe < 0 ? raw : raw.slice(0, pipe);
+  // M3U playlists may escape URL characters for Kodi compatibility.
+  // In URLs, "\\_" must become "_" before URL parsing; otherwise the
+  // backslash is treated as a path separator or becomes part of the query key
+  // (for example, the signed "__hdnea__" CDN token parameter).
+  const address = (pipe < 0 ? raw : raw.slice(0, pipe)).trim()
+    .replace(/\\_/g, "_")
+    .replace(/\\\//g, "/")
+    .replace(/\\u0026/gi, "&")
+    .replace(/&amp;/gi, "&");
   if (pipe >= 0) parseHeaderPayload(raw.slice(pipe + 1), headers);
-  const url = new URL(address.trim(), baseUrl);
+  const url = new URL(address, baseUrl);
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("Unsupported stream URL");
   return url.href;
 }

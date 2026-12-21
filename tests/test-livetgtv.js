@@ -65,6 +65,20 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
   ], "Desktop home catalog should expose only the two lightweight playlist shelves");
   assert.deepEqual(await genres(), []);
 
+  const escapedUrlPlaylist = `#EXTM3U
+#EXTINF:-1 tvg-id="star.gold.hd" group-title="Movies",Star Gold HD
+#KODIPROP:inputstream.adaptive.manifest\\_type=mpd
+https://jiotvmblive.cdn.jio.com/bpk-tv/Star\\_Gold\\_HD\\_MOB/WDVLive/index.mpd?\\_\\_hdnea\\_\\_=sample-token&amp;quality=hd
+`;
+  const escapedUrlChannel = parsePlaylist(escapedUrlPlaylist)[0];
+  assert.equal(
+    escapedUrlChannel.url,
+    "https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd?__hdnea__=sample-token&quality=hd",
+    "Kodi-escaped underscores and HTML-escaped query separators must be normalized before playback",
+  );
+  assert.equal(escapedUrlChannel.manifestType, "mpd",
+    "escaped KODIPROP names and escaped stream URLs must both be normalized");
+
   const parsed = parsePlaylist(playlist);
   assert.equal(parsed.length, 6);
   assert.equal(parsed[0].title, "Star Sports Select 1 HD");
