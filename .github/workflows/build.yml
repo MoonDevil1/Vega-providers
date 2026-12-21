@@ -9,8 +9,6 @@ on:
       - "build-bundled.js"
       - "package.json"
       - "package-lock.json"
-      - "tests/test-livetgtv.js"
-      - "tests/test-livetgtv2.js"
       - "tests/test-jiotv-plus.js"
       - "tests/test-providers.js"
       - ".github/workflows/build.yml"
@@ -23,7 +21,6 @@ on:
       - "build-bundled.js"
       - "package.json"
       - "package-lock.json"
-      - "tests/test-livetgtv.js"
       - "tests/test-jiotv-plus.js"
       - "tests/test-providers.js"
       - ".github/workflows/build.yml"
@@ -56,58 +53,19 @@ jobs:
         run: npm ci
       - name: Build provider bundles
         run: npm run build
-      - name: Verify required bundle outputs
+      - name: Verify required Jio TV Plus bundle outputs
         run: |
-          test -s dist/livetgtv/posts.js
-          test -s dist/livetgtv/meta.js
-          test -s dist/livetgtv/stream.js
-          test -s dist/livetgtv/episodes.js
-          test -s dist/livetgtv/catalog.js
-          test -s dist/livetgtv2/posts.js
-          test -s dist/livetgtv2/meta.js
-          test -s dist/livetgtv2/stream.js
-          test -s dist/livetgtv2/episodes.js
-          test -s dist/livetgtv2/catalog.js
-          test -s dist/livetgtv2/settings.js
           test -s dist/jiotvplus/posts.js
           test -s dist/jiotvplus/meta.js
           test -s dist/jiotvplus/stream.js
           test -s dist/jiotvplus/episodes.js
           test -s dist/jiotvplus/catalog.js
           test -s dist/jiotvplus/settings.js
-      - name: Run LiveTGTV playlist regression tests
-        run: node tests/test-livetgtv.js
-      - name: Run LiveTGTV2 Windows playlist and metadata tests
-        run: node tests/test-livetgtv2.js
       - name: Run Jio TV Plus tests
         run: node tests/test-jiotv-plus.js
-      - name: Probe TG Hub source and range support
-        run: |
-          url="https://tghub.lindahicks827.workers.dev/"
-          headers="$RUNNER_TEMP/tghub.headers"
-          body="$RUNNER_TEMP/tghub.body"
-          if curl --silent --show-error --location --max-time 30 -H "Range: bytes=0-6" -D "$headers" "$url" -o "$body"; then
-            grep -iE "^(HTTP/|content-type:|content-length:|content-range:|accept-ranges:)" "$headers" || true
-            status="$(grep -E "^HTTP/" "$headers" | tail -n 1 | cut -d " " -f 2)"
-            if [ "$status" = "206" ]; then
-              if head -c 7 "$body" | grep -q "#EXTM3U"; then
-                echo "TG Hub supports byte-range requests."
-              else
-                echo "::warning::TG Hub range response did not contain the expected M3U header."
-              fi
-            elif head -c 7 "$body" | grep -q "#EXTM3U"; then
-              echo "TG Hub returned a valid full M3U response; range was not required."
-              printf "EXTINF entries: "
-              grep -c "^#EXTINF:" "$body" || true
-            else
-              echo "::warning::TG Hub response did not begin with #EXTM3U."
-            fi
-          else
-            echo "::warning::TG Hub live endpoint was not reachable from this GitHub Actions runner."
-          fi
       - name: Validate generated JavaScript syntax
         run: |
-          for file in dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/episodes.js dist/livetgtv/stream.js dist/livetgtv2/catalog.js dist/livetgtv2/posts.js dist/livetgtv2/meta.js dist/livetgtv2/episodes.js dist/livetgtv2/stream.js dist/livetgtv2/settings.js dist/jiotvplus/catalog.js dist/jiotvplus/posts.js dist/jiotvplus/meta.js dist/jiotvplus/episodes.js dist/jiotvplus/stream.js dist/jiotvplus/settings.js; do
+          for file in dist/jiotvplus/catalog.js dist/jiotvplus/posts.js dist/jiotvplus/meta.js dist/jiotvplus/episodes.js dist/jiotvplus/stream.js dist/jiotvplus/settings.js; do
             node --check "$file"
           done
       - name: Publish generated provider bundles
@@ -120,7 +78,7 @@ jobs:
             echo "Generated bundles are already up to date."
             exit 0
           fi
-          git commit -m "Build LiveTGTV and Jio TV Plus provider bundles"
+          git commit -m "Build Jio TV Plus provider bundle"
           git push
 
       - name: Publish provider release
@@ -128,15 +86,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          LIVETGTV_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'livetgtv').version")"
-          LIVETGTV2_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'livetgtv2').version")"
           JIOTV_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'jiotvplus').version")"
-          TAG="vega-providers-livetgtv-$LIVETGTV_VERSION-livetgtv2-$LIVETGTV2_VERSION-jiotvplus-$JIOTV_VERSION"
+          TAG="vega-providers-jiotvplus-$JIOTV_VERSION"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists."
             exit 0
           fi
           gh release create "$TAG" \
             --target "$(git rev-parse HEAD)" \
-            --title "LiveTGTV $LIVETGTV_VERSION + LiveTGTV2 $LIVETGTV2_VERSION + Jio TV Plus $JIOTV_VERSION" \
-            --notes "LiveTGTV2 uses LiveTVByTG metadata and user-owned playlist playback. LiveTGTV and Jio TV Plus remain independent. Bundles are generated and validated by this workflow."
+            --title "Jio TV Plus $JIOTV_VERSION" \
+            --notes "Jio TV Plus provider bundle generated and validated by this workflow."
