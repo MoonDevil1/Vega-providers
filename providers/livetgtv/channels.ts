@@ -1,6 +1,9 @@
 import { ProviderContext, StreamDrm } from "../types";
 
 export const playlistUrl = "https://livetvbytg.lovable.app/api/public/playlist.m3u";
+
+// Android 10 request profile from the supplied TG IPTV APK.
+export const ANDROID_USER_AGENT = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
 export const PLAYLIST_SOURCE_SETTING_KEY = "livetgtv_playlist_source";
 const PLAYLIST_SOURCES = [
   { id: "api", url: playlistUrl },
@@ -453,6 +456,7 @@ async function requestPlaylistText(
   const response = await context.axios.get(requestUrl, {
     headers: {
       ...context.commonHeaders,
+      "User-Agent": ANDROID_USER_AGENT,
       Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
       ...(forceRefresh ? { "Cache-Control": "no-cache, no-store, max-age=0", Pragma: "no-cache" } : {}),
     },
