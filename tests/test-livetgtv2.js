@@ -57,11 +57,17 @@ function makeContext() {
       get: async (url, config = {}) => {
         calls.push({ url, config });
         assert.equal(config.responseType, "arraybuffer", "Desktop playlist responses must be decoded from bytes");
-        const body = url === "https://livetvbytg.lovable.app/api/public/playlist.m3u"
+        const parsed = new URL(url);
+        const endpoint = parsed.origin + parsed.pathname;
+        const body = endpoint === "https://livetvbytg.lovable.app/api/public/playlist.m3u"
           ? sitePlaylist
-          : url === "https://my-playlist.example/list.m3u"
+          : endpoint === "https://my-playlist.example/list.m3u"
             ? userPlaylist
             : null;
+        if (endpoint === "https://my-playlist.example/list.m3u") {
+          assert.ok(parsed.searchParams.has("_vega_refresh"), "playback must bypass playlist HTTP caches");
+          assert.equal(config.headers["Cache-Control"], "no-cache, no-store, max-age=0");
+        }
         if (body === null) throw new Error("Unexpected request URL: " + url);
         return { data: new TextEncoder().encode(body).buffer };
       },
@@ -140,7 +146,7 @@ function makeContext() {
     "https://user-streams.example/kids-2/index.m3u8",
   ], "normalized channel names should be a fallback when the user playlist tvg-id differs");
 
-  assert.equal(mock.calls.filter((call) => call.url === "https://my-playlist.example/list.m3u").length, 3,
+  assert.equal(mock.calls.filter((call) => { const url = new URL(call.url); return url.origin + url.pathname === "https://my-playlist.example/list.m3u"; }).length, 3,
     "the user's playback playlist is fetched only after channel selection");
   assert.ok(mock.calls.every((call) => !call.url.includes("site-streams.example")));
 

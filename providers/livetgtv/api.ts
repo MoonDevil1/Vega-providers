@@ -127,5 +127,6 @@ export async function resolveChannelRecords(
   providerContext: ProviderContext,
   signal?: AbortSignal,
 ): Promise<Channel[]> {
-  return findPlaylistChannels(id, providerContext, signal);
+  // Stream URLs can rotate or expire independently of channel metadata. Never reuse cached playlist text for playback.
+  return findPlaylistChannels(id, providerContext, signal, true);
 }
