@@ -107,6 +107,20 @@ function makeContext() {
     "site metadata should be cached between the first and next card page");
   assert.equal(new URL(mock.calls[0].url).pathname, "/api/public/playlist.m3u");
 
+  const refreshMock = makeContext();
+  const originalNow = Date.now;
+  let fakeNow = originalNow();
+  try {
+    Date.now = () => fakeNow;
+    await getPosts({ filter: "category:Movies", page: 1, providerContext: refreshMock.context });
+    fakeNow += 4 * 60 * 1000;
+    await getPosts({ filter: "category:Movies", page: 2, providerContext: refreshMock.context });
+  } finally {
+    Date.now = originalNow;
+  }
+  assert.equal(refreshMock.calls.length, 2,
+    "LiveTGTV 2 must reload changed channel metadata after the three-minute freshness window");
+
   const kids = await getPosts({ filter: "category:Kids", page: 1, providerContext: mock.context });
   assert.equal(kids.length, 10);
   const search = await getSearchPosts({ searchQuery: "Movie Channel 2", page: 1, providerContext: mock.context });
