@@ -1,6 +1,5 @@
 import { Stream, ProviderContext } from "../types";
-import { channelId } from "./channels";
-import { ANDROID_USER_AGENT } from "./channels";
+import { ANDROID_USER_AGENT, channelId } from "./channels";
 import { resolveChannelRecords } from "./api";
 
 function mediaType(url: string, hint = ""): string {
