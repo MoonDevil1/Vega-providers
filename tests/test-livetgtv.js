@@ -286,17 +286,16 @@ https://cdn.example/live/shared/entertainment.m3u8
     const stableChannelLink = rotatingPosts[0].link;
     rotatingToken = "second";
     const firstPlayback = await getStream({ link: stableChannelLink, type: "movie", providerContext: rotatingMock.context });
-    assert.equal(firstPlayback[0].link, "https://cdn.example/live/star/index.m3u8?token=first",
-      "playback should reuse the playlist already fetched for channel metadata");
-    rotatingFakeNow += 46 * 1000;
+    assert.equal(firstPlayback[0].link, "https://cdn.example/live/star/index.m3u8?token=second",
+      "playback must refresh rotating stream URLs instead of reusing metadata playlist text");
     rotatingToken = "third";
     const secondPlayback = await getStream({ link: stableChannelLink, type: "movie", providerContext: rotatingMock.context });
     assert.equal(secondPlayback[0].link, "https://cdn.example/live/star/index.m3u8?token=third",
       "playback should refresh the playlist after the short in-memory cache expires");
     assert.equal(rotatingPosts[0].link, stableChannelLink,
       "stable channel IDs must not contain rotating stream URLs");
-    assert.equal(rotatingMock.calls.length, 2,
-      "two playback selections inside the cache window should not each download the playlist");
+    assert.equal(rotatingMock.calls.length, 3,
+      "each playback selection must fetch fresh stream data while metadata remains cached");
   } finally {
     Date.now = rotatingOriginalNow;
   }
@@ -326,9 +325,10 @@ https://cdn.example/live/shared/entertainment.m3u8
   assert.equal(settings[0].key, "livetgtv_playlist_source");
   assert.equal(settings[0].type, "select");
   assert.equal(settings[0].defaultValue, "auto");
-  assert.deepEqual(settings[0].options.map((option) => option.value), ["auto", "api", "playlist", "tv"]);
+  assert.deepEqual(settings[0].options.map((option) => option.value), ["auto", "tghub", "api", "playlist", "tv"]);
 
   const sourcePaths = [
+    "/",
     "/api/public/playlist.m3u",
     "/playlist.m3u",
     "/tv.m3u",
@@ -379,8 +379,8 @@ https://cdn.example/live/shared/entertainment.m3u8
   });
   assert.equal(failoverStreams.length, 2,
     "playback should resolve channel alternatives from the successful fallback playlist");
-  assert.equal(failoverMock.calls.length, 2,
-    "playback should reuse the fallback playlist already loaded for channel metadata");
+  assert.equal(failoverMock.calls.length, 4,
+    "playback must refresh the selected channel from the current fallback playlist");
 
   // Invalid M3U content is treated as a failed source just like a timeout.
   const invalidFailoverMock = makeSourceContext({
@@ -407,7 +407,7 @@ https://cdn.example/live/shared/entertainment.m3u8
     filter: "all", page: 1, providerContext: manualMock.context,
   });
   assert.equal(manualPosts.length, 5);
-  assert.deepEqual(manualMock.calls.map((call) => new URL(call.url).pathname), [sourcePaths[2]],
+  assert.deepEqual(manualMock.calls.map((call) => new URL(call.url).pathname), [sourcePaths[3]],
     "manual source selection must request only its selected endpoint");
 
   console.log("LiveTGTV automatic playlist failover tests passed: full playlist parsing, compact cached index, ten-item pagination, duplicate channel grouping, artwork, categories, search, cached playback lookup, and TTL-based stream refresh.");
