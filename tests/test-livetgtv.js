@@ -292,7 +292,7 @@ https://cdn.example/live/shared/entertainment.m3u8
     rotatingToken = "third";
     const secondPlayback = await getStream({ link: stableChannelLink, type: "movie", providerContext: rotatingMock.context });
     assert.equal(secondPlayback[0].link, "https://cdn.example/live/star/index.m3u8?token=third",
-      "playback should refresh the playlist after the short in-memory cache expires");
+      "playback must refresh the playlist on every selection, even within the cache TTL");
     assert.equal(rotatingPosts[0].link, stableChannelLink,
       "stable channel IDs must not contain rotating stream URLs");
     assert.equal(rotatingMock.calls.length, 3,
@@ -412,5 +412,5 @@ https://cdn.example/live/shared/entertainment.m3u8
   assert.deepEqual(manualMock.calls.map((call) => new URL(call.url).pathname), [sourcePaths[3]],
     "manual source selection must request only its selected endpoint");
 
-  console.log("LiveTGTV automatic playlist failover tests passed: full playlist parsing, compact cached index, ten-item pagination, duplicate channel grouping, artwork, categories, search, cached playback lookup, and TTL-based stream refresh.");
+  console.log("LiveTGTV automatic playlist failover tests passed: full playlist parsing, compact cached index, ten-item pagination, duplicate channel grouping, artwork, categories, search, fresh playback resolution and TG Hub-first source failover.");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
