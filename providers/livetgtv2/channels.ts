@@ -4,7 +4,7 @@ export const SITE_METADATA_URL = "https://livetvbytg.lovable.app/api/public/play
 export const DEFAULT_PLAYLIST_URL = SITE_METADATA_URL;
 export const PLAYLIST_SETTING_KEY = "livetgtv2_playlist_url";
 
-const METADATA_CACHE_KEY = "livetgtv2_site_metadata_v1";
+const METADATA_CACHE_KEY = "livetgtv2_playlist_index_v2";
 const METADATA_CACHE_MS = 3 * 60 * 1000;
 
 export interface SiteChannel {
@@ -87,10 +87,10 @@ export function decodePlaylistText(data: unknown): string {
   try { return decodeURIComponent(escape(binary)); } catch { return binary; }
 }
 
-/** Parse only website artwork metadata. Stream URLs, cookies and DRM data are discarded. */
+/** Parse channel cards and categories from the same M3U used for playback. */
 export function parseSiteMetadataPlaylist(text: string, baseUrl = SITE_METADATA_URL): SiteChannel[] {
   const source = String(text || "").replace(/^\uFEFF/, "");
-  if (!source.trimStart().startsWith("#EXTM3U")) throw new Error("LiveTGTV2: site metadata is not a valid M3U playlist");
+  if (!source.trimStart().startsWith("#EXTM3U")) throw new Error("LiveTGTV2: configured source is not a valid M3U playlist");
 
   const byId = new Map<string, SiteChannel>();
   for (const raw of source.split(/\r?\n/)) {
@@ -358,7 +358,7 @@ export async function getSiteChannels(context: ProviderContext, signal?: AbortSi
   try {
     const playlist = await fetchPlaylistText(context, playlistUrl, signal);
     const items = parseSiteMetadataPlaylist(playlist);
-    if (!items.length) throw new Error("site metadata feed contains no channel records");
+    if (!items.length) throw new Error("configured playlist contains no channel records");
     if (context.kvStore) {
       try {
         await context.kvStore.set(METADATA_CACHE_KEY, {
