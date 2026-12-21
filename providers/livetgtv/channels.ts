@@ -1,8 +1,9 @@
 import { ProviderContext, StreamDrm } from "../types";
 
-export const playlistUrl = "https://livetvbytg.lovable.app/api/public/playlist.m3u";
+export const playlistUrl = "https://tghub.lindahicks827.workers.dev/";
 export const PLAYLIST_SOURCE_SETTING_KEY = "livetgtv_playlist_source";
 const PLAYLIST_SOURCES = [
+  { id: "tghub", url: playlistUrl },
   { id: "api", url: "https://livetvbytg.lovable.app/api/public/playlist.m3u" },
   { id: "playlist", url: "https://livetvbytg.lovable.app/playlist.m3u" },
   { id: "tv", url: "https://livetvbytg.lovable.app/tv.m3u" },
@@ -69,7 +70,7 @@ async function getPlaylistSourceConfig(context: ProviderContext): Promise<Playli
   try {
     mode = String((await context.kvStore?.get<string>(PLAYLIST_SOURCE_SETTING_KEY)) || "auto").trim().toLowerCase();
   } catch { /* Default to automatic failover when settings are unavailable. */ }
-  if (mode === "api" || mode === "playlist" || mode === "tv") {
+  if (mode === "tghub" || mode === "api" || mode === "playlist" || mode === "tv") {
     return { mode, sources: PLAYLIST_SOURCES.filter((source) => source.id === mode) };
   }
   return { mode: "auto", sources: [...PLAYLIST_SOURCES] };
