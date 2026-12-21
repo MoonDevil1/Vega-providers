@@ -1,15 +1,14 @@
 import { ProviderContext, StreamDrm } from "../types";
 
-export const playlistUrl = "https://tghub.lindahicks827.workers.dev/";
+export const playlistUrl = "https://livetvbytg.lovable.app/api/public/playlist.m3u";
 export const PLAYLIST_SOURCE_SETTING_KEY = "livetgtv_playlist_source";
 const PLAYLIST_SOURCES = [
-  { id: "tghub", url: playlistUrl },
-  { id: "api", url: "https://livetvbytg.lovable.app/api/public/playlist.m3u" },
+  { id: "api", url: playlistUrl },
   { id: "playlist", url: "https://livetvbytg.lovable.app/playlist.m3u" },
   { id: "tv", url: "https://livetvbytg.lovable.app/tv.m3u" },
 ] as const;
 const linkPrefix = "livetgtv://channel/";
-const CACHE_MS = 45 * 1000;
+const CACHE_MS = 5 * 1000;
 
 export interface Channel {
   id: string;
@@ -58,7 +57,7 @@ type CachedPlaylistContext = ProviderContext & { [key: string]: any };
 const cache = new WeakMap<ProviderContext, ChannelCache>();
 const pending = new WeakMap<ProviderContext, PendingCache<ChannelCache>>();
 const playlistTextCache = new WeakMap<ProviderContext, PlaylistTextCache>();
-const SUMMARY_CACHE_MS = 3 * 60 * 1000;
+const SUMMARY_CACHE_MS = 5 * 1000;
 const SUMMARY_KV_CACHE_MS = 3 * 60 * 1000;
 const SUMMARY_KV_CACHE_PREFIX = "channelSummariesV3_";
 const summaryCache = new WeakMap<ProviderContext, SummaryCache>();
@@ -70,7 +69,7 @@ async function getPlaylistSourceConfig(context: ProviderContext): Promise<Playli
   try {
     mode = String((await context.kvStore?.get<string>(PLAYLIST_SOURCE_SETTING_KEY)) || "auto").trim().toLowerCase();
   } catch { /* Default to automatic failover when settings are unavailable. */ }
-  if (mode === "tghub" || mode === "api" || mode === "playlist" || mode === "tv") {
+  if (mode === "api" || mode === "playlist" || mode === "tv") {
     return { mode, sources: PLAYLIST_SOURCES.filter((source) => source.id === mode) };
   }
   return { mode: "auto", sources: [...PLAYLIST_SOURCES] };
@@ -531,13 +530,9 @@ async function loadSummaries(context: ProviderContext): Promise<SummaryCache> {
       try {
         const stored = await context.kvStore.get<StoredSummaryCache>(cacheKey);
         if (stored && Array.isArray(stored.items)) {
-          const items = compactSummaries(stored.items);
-          if (stored.expiresAt > Date.now()) {
-            const result: SummaryCache = { time: Date.now(), sourceMode: config.mode, items };
-            summaryCache.set(context, result);
-            return result;
-          }
-          stale = { ...stored, items };
+          // Persisted summaries are fallback-only: always refresh the live M3U
+          // when the provider is opened so changed channels/logos are applied.
+          stale = { ...stored, items: compactSummaries(stored.items) };
         }
       } catch (error) {
         console.warn("[LiveTGTV] Could not read cached channel summaries:", error);
