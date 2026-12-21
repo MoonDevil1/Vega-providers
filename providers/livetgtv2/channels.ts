@@ -27,6 +27,7 @@ export interface ResolvedChannelSource {
 }
 
 type StoredMetadata = { expiresAt: number; items: SiteChannel[] };
+let playlistRefreshSequence = 0;
 
 function clean(value: unknown): string {
   return String(value ?? "").trim();
@@ -310,11 +311,24 @@ export function parseUserPlaylistForChannel(
   return result;
 }
 
-async function fetchPlaylistText(context: ProviderContext, url: string, signal?: AbortSignal): Promise<string> {
-  const response = await context.axios.get(url, {
+async function fetchPlaylistText(
+  context: ProviderContext,
+  url: string,
+  signal?: AbortSignal,
+  forceRefresh = false,
+): Promise<string> {
+  const requestUrl = forceRefresh
+    ? (() => {
+        const parsed = new URL(url);
+        parsed.searchParams.set("_vega_refresh", Date.now() + "-" + (++playlistRefreshSequence));
+        return parsed.href;
+      })()
+    : url;
+  const response = await context.axios.get(requestUrl, {
     headers: {
       ...context.commonHeaders,
       Accept: "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*",
+      ...(forceRefresh ? { "Cache-Control": "no-cache, no-store, max-age=0", Pragma: "no-cache" } : {}),
     },
     responseType: "arraybuffer",
     timeout: 30000,
@@ -408,7 +422,7 @@ export async function getUserPlaylistSources(
   signal?: AbortSignal,
 ): Promise<ResolvedChannelSource[]> {
   const playlistUrl = await getUserPlaylistUrl(context);
-  const text = await fetchPlaylistText(context, playlistUrl, signal);
+  const text = await fetchPlaylistText(context, playlistUrl, signal, true);
   return parseUserPlaylistForChannel(text, playlistUrl, channel);
 }
 
