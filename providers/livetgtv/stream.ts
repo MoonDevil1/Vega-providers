@@ -1,5 +1,6 @@
 import { Stream, ProviderContext } from "../types";
 import { channelId } from "./channels";
+import { ANDROID_USER_AGENT } from "./channels";
 import { resolveChannelRecords } from "./api";
 
 function mediaType(url: string, hint = ""): string {
@@ -39,7 +40,8 @@ export async function getStream({ link, providerContext, signal, isDownload }: {
       type: mediaType(channel.url, channel.manifestType),
       tag: channel.category,
       tags: channel.tags,
-      ...(Object.keys(channel.headers).length ? { headers: channel.headers } : {}),
+      // Keep playlist-specific headers authoritative; Android UA is the fallback.
+      headers: { "User-Agent": ANDROID_USER_AGENT, Accept: "*/*", ...channel.headers },
       ...(channel.drm ? { drm: channel.drm } : {}),
     });
   }
