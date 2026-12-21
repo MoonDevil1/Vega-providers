@@ -5,7 +5,7 @@ export const DEFAULT_PLAYLIST_URL = "https://tghub.lindahicks827.workers.dev/";
 export const PLAYLIST_SETTING_KEY = "livetgtv2_playlist_url";
 
 const METADATA_CACHE_KEY = "livetgtv2_site_metadata_v1";
-const METADATA_CACHE_MS = 30 * 60 * 1000;
+const METADATA_CACHE_MS = 3 * 60 * 1000;
 
 export interface SiteChannel {
   id: string;

@@ -253,13 +253,13 @@ https://cdn.example/live/shared/entertainment.m3u8
   try {
     Date.now = () => fakeNow;
     await getPosts({ filter: "category:Pagination", page: 1, providerContext: memoryCacheMock.context });
-    fakeNow += 60 * 1000;
+    fakeNow += 4 * 60 * 1000;
     await getPosts({ filter: "category:Pagination", page: 2, providerContext: memoryCacheMock.context });
   } finally {
     Date.now = originalNow;
   }
-  assert.equal(memoryCacheMock.calls.length, 1,
-    "the in-memory metadata index should remain reusable between pages for five minutes even without KV storage");
+  assert.equal(memoryCacheMock.calls.length, 2,
+    "the in-memory metadata index should refresh after its three-minute freshness window");
   const cachedMock = makeContext(paginationPlaylist, kvStore);
   const cachedChannels = await getPosts({
     filter: "category:Pagination",
@@ -269,7 +269,7 @@ https://cdn.example/live/shared/entertainment.m3u8
   assert.equal(cachedChannels.length, 10);
   assert.equal(cachedMock.calls.length, 0,
     "channel metadata should be reused from the provider key-value store");
-  const savedSummaryCache = metadataStore.get("channelSummariesV2_auto");
+  const savedSummaryCache = metadataStore.get("channelSummariesV3_auto");
   assert.ok(savedSummaryCache && savedSummaryCache.items.length > 0,
     "the compact channel index should be persisted");
   assert.ok(savedSummaryCache.items.every((item) => !Object.prototype.hasOwnProperty.call(item, "url")),
