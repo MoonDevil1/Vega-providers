@@ -18,6 +18,21 @@ function mediaType(url: string, hint = ""): string {
   return "m3u8";
 }
 
+function playbackHeaders(url: string, source: Record<string, string>): Record<string, string> {
+  const headers = { "User-Agent": PLAYBACK_USER_AGENT, Accept: "*/*", ...source };
+  try {
+    const token = new URL(url).searchParams.get("__hdnea__");
+    if (token) {
+      const cookieKey = Object.keys(headers).find((key) => key.toLowerCase() === "cookie");
+      const cookie = cookieKey ? headers[cookieKey] : "";
+      if (!/(?:^|;\\s*)__hdnea__=/i.test(cookie)) {
+        headers[cookieKey || "Cookie"] = cookie ? cookie + "; __hdnea__=" + token : "__hdnea__=" + token;
+      }
+    }
+  } catch { /* Keep the original URL and playlist headers unchanged. */ }
+  return headers;
+}
+
 export async function getStream({ link, providerContext, signal, isDownload }: {
   link: string; type: string; signal?: AbortSignal; providerContext: ProviderContext; isDownload?: boolean;
 }): Promise<Stream[]> {
@@ -40,7 +55,7 @@ export async function getStream({ link, providerContext, signal, isDownload }: {
       tag: channel.category,
       tags: channel.tags,
       // Keep playlist-specific headers authoritative; Android UA is the fallback.
-      headers: { "User-Agent": PLAYBACK_USER_AGENT, Accept: "*/*", ...channel.headers },
+      headers: playbackHeaders(channel.url, channel.headers),
       ...(channel.drm ? { drm: channel.drm } : {}),
     });
   }
