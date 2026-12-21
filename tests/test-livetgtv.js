@@ -261,13 +261,13 @@ https://cdn.example/live/shared/entertainment.m3u8
   try {
     Date.now = () => fakeNow;
     await getPosts({ filter: "category:Pagination", page: 1, providerContext: memoryCacheMock.context });
-    fakeNow += 4 * 60 * 1000;
+    fakeNow += 6 * 1000;
     await getPosts({ filter: "category:Pagination", page: 2, providerContext: memoryCacheMock.context });
   } finally {
     Date.now = originalNow;
   }
   assert.equal(memoryCacheMock.calls.length, 2,
-    "the in-memory metadata index should refresh after its three-minute freshness window");
+    "the in-memory metadata index should refresh after its short open-session freshness window");
   const cachedMock = makeContext(paginationPlaylist, kvStore);
   const cachedChannels = await getPosts({
     filter: "category:Pagination",
@@ -275,8 +275,8 @@ https://cdn.example/live/shared/entertainment.m3u8
     providerContext: cachedMock.context,
   });
   assert.equal(cachedChannels.length, 10);
-  assert.equal(cachedMock.calls.length, 0,
-    "channel metadata should be reused from the provider key-value store");
+  assert.equal(cachedMock.calls.length, 1,
+    "a new provider open must revalidate the live playlist instead of trusting an unexpired persisted index");
   const savedSummaryCache = metadataStore.get("channelSummariesV3_auto");
   assert.ok(savedSummaryCache && savedSummaryCache.items.length > 0,
     "the compact channel index should be persisted");
@@ -334,10 +334,9 @@ https://cdn.example/live/shared/entertainment.m3u8
   assert.equal(settings[0].key, "livetgtv_playlist_source");
   assert.equal(settings[0].type, "select");
   assert.equal(settings[0].defaultValue, "auto");
-  assert.deepEqual(settings[0].options.map((option) => option.value), ["auto", "tghub", "api", "playlist", "tv"]);
+  assert.deepEqual(settings[0].options.map((option) => option.value), ["auto", "api", "playlist", "tv"]);
 
   const sourcePaths = [
-    "/",
     "/api/public/playlist.m3u",
     "/playlist.m3u",
     "/tv.m3u",
@@ -411,14 +410,13 @@ https://cdn.example/live/shared/entertainment.m3u8
     [sourcePaths[0]]: playlist,
     [sourcePaths[1]]: playlist,
     [sourcePaths[2]]: playlist,
-    [sourcePaths[3]]: playlist,
   }, "tv");
   const manualPosts = await getPosts({
     filter: "all", page: 1, providerContext: manualMock.context,
   });
   assert.equal(manualPosts.length, 5);
-  assert.deepEqual(manualMock.calls.map((call) => new URL(call.url).pathname), [sourcePaths[3]],
+  assert.deepEqual(manualMock.calls.map((call) => new URL(call.url).pathname), [sourcePaths[2]],
     "manual source selection must request only its selected endpoint");
 
-  console.log("LiveTGTV automatic playlist failover tests passed: full playlist parsing, compact cached index, ten-item pagination, duplicate channel grouping, artwork, categories, search, fresh playback resolution and TG Hub-first source failover.");
+  console.log("LiveTGTV automatic playlist failover tests passed: live metadata refresh, ten-item pagination, duplicate channel grouping, artwork, categories, search, fresh playback resolution and API-first three-playlist failover.");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
