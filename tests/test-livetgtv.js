@@ -43,6 +43,9 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
     axios: { get: async (url, config = {}) => {
       calls.push({ url, config });
       const parsedUrl = new URL(url);
+      assert.equal(config.headers["User-Agent"],
+        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+        "playlist requests must use the Android user agent from TG IPTV");
       assert.equal(parsedUrl.origin + parsedUrl.pathname, playlistUrl,
         "catalogue and playback must use only the configured TG Hub playlist");
       assert.equal(config.responseType, "arraybuffer",
@@ -187,6 +190,11 @@ https://jiotvmblive.cdn.jio.com/bpk-tv/Star\\_Gold\\_HD\\_MOB/WDVLive/index.mpd?
   assert.equal(streams[0].headers.Referer, "https://provider.example/watch");
   assert.equal(streams[1].link, "https://backup.example/live/star/index.m3u8");
   assert.equal(streams[1].headers.Origin, "https://backup.example");
+  assert.equal(streams[1].headers["User-Agent"],
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+    "Android UA must be supplied when the playlist entry has no UA");
+  assert.equal(streams[0].headers["User-Agent"], "TestPlayer/1.0",
+    "an explicit playlist User-Agent must override the Android fallback");
 
   const colorsLink = posts.find((item) => item.title === "Colors HD").link;
   const colorsStreams = await getStream({ link: colorsLink, type: "movie", providerContext: mock.context });
