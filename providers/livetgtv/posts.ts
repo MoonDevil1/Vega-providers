@@ -36,7 +36,7 @@ async function getSiteLogos(context: ProviderContext): Promise<Map<string, strin
         for (const item of channels) {
           const name = String(item?.name || "").trim();
           const logo = String(item?.logo || "").trim();
-          if (name && /^https?:\\/\\//i.test(logo)) logos.set(normalize(name), logo);
+          if (name && (logo.startsWith("https://") || logo.startsWith("http://"))) logos.set(normalize(name), logo);
         }
       }
       logoCache.set(context, { time: Date.now(), logos });
