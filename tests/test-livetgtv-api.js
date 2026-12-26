@@ -3,8 +3,10 @@ const { getStream } = require("../dist/livetgtv/stream.js");
 
 const kid = "0a5c230226cb5c62ae7b016e498aae4a";
 const key = "3e43b2df9d296c5fde95a96487f8ccc7";
-const playlistToken = "st=1798261755~exp=1798348155~acl=/*~hmac=playlist-signature";
-const apiToken = "st=1798261755~exp=1798348155~acl=/*~hmac=api-signature";
+const now = Math.floor(Date.now() / 1000);
+const playlistToken = `st=${now - 60}~exp=${now + 3600}~acl=/*~hmac=playlist-signature`;
+const apiToken = `st=${now - 60}~exp=${now + 3600}~acl=/*~hmac=api-signature`;
+const expiredToken = `st=${now - 7200}~exp=${now - 3600}~acl=/*~hmac=expired`;
 const freshPlaylist = `#EXTM3U
 #EXTINF:-1 tvg-id="156" tvg-name="Star Gold HD" group-title="Movies",Star Gold HD
 #KODIPROP:inputstream.adaptive.manifest_type=mpd
@@ -12,7 +14,7 @@ const freshPlaylist = `#EXTM3U
 #KODIPROP:inputstream.adaptive.license_key=${kid}:${key}
 #EXTVLCOPT:http-user-agent=PlayTV/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7
 #EXTHTTP:{"cookie":"__hdnea__=${playlistToken}"}
-https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd?__hdnea__=${playlistToken}
+https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd
 `;
 
 function bytes(value) {
@@ -75,7 +77,7 @@ function makeContext(detailResponse, playlist = freshPlaylist) {
   const expiredDetail = {
     ...apiDetail,
     sources: [
-      "https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd?__hdnea__=st=1786709559~exp=1786731159~acl=/*~hmac=expired",
+      "https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd?__hdnea__=" + expiredToken,
     ],
   };
   const expiredMock = makeContext(expiredDetail);
