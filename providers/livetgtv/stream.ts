@@ -25,7 +25,7 @@ function playbackHeaders(url: string, source: Record<string, string>): Record<st
     if (token) {
       const cookieKey = Object.keys(headers).find((key) => key.toLowerCase() === "cookie");
       const cookie = cookieKey ? headers[cookieKey] : "";
-      if (!/(?:^|;\\s*)__hdnea__=/i.test(cookie)) {
+      if (!/(?:^|;\s*)__hdnea__=/i.test(cookie)) {
         headers[cookieKey || "Cookie"] = cookie ? cookie + "; __hdnea__=" + token : "__hdnea__=" + token;
       }
     }
