@@ -356,10 +356,10 @@ function mediaUrl(raw: string, headers: Record<string, string>, baseUrl: string)
   // The previous official provider preserved Jio's signed query token and
   // mirrored it into Cookie for relative DASH/HLS child requests. Some M3Us
   // carry the same token only in #EXTHTTP, so restore it to the manifest URL.
-  if (/(?:^|\\.)cdn\\.jio\\.com$/i.test(url.hostname) && !url.searchParams.has("__hdnea__")) {
+  if (/(?:^|\.)cdn\.jio\.com$/i.test(url.hostname) && !url.searchParams.has("__hdnea__")) {
     const cookieKey = Object.keys(headers).find((key) => key.toLowerCase() === "cookie");
     const cookie = cookieKey ? headers[cookieKey] : "";
-    const token = cookie.match(/(?:^|;\\s*)__hdnea__=([^;]+)/i)?.[1];
+    const token = cookie.match(/(?:^|;\s*)__hdnea__=([^;]+)/i)?.[1];
     if (token) url.search += (url.search ? "&" : "?") + "__hdnea__=" + token;
   }
   return url.href;
