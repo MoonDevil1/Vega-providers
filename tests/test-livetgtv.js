@@ -205,7 +205,7 @@ https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd?__hdne
   assert.equal(streams[1].link, "https://backup.example/live/star/index.m3u8");
   assert.equal(streams[1].headers.Origin, "https://backup.example");
   assert.equal(streams[1].headers["User-Agent"], "PlayTV/7.1.5",
-    "the Android playback profile must be used when the playlist entry has no explicit UA");
+    "the Android playback profile must match the UA declared by the live playlist");
   assert.equal(streams[0].headers["User-Agent"], "TestPlayer/1.0",
     "an explicit playlist User-Agent must override the Android fallback");
 
