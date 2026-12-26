@@ -41,8 +41,9 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
     commonHeaders: {},
     ...(kvStore ? { kvStore } : {}),
     axios: { get: async (url, config = {}) => {
-      calls.push({ url, config });
       const parsedUrl = new URL(url);
+      if (parsedUrl.pathname === "/api/public/channels") return { data: [] };
+      calls.push({ url, config });
       assert.equal(config.headers["User-Agent"],
         "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
         "playlist requests must use the Android user agent from TG IPTV");
@@ -84,17 +85,19 @@ https://jiotvmblive.cdn.jio.com/bpk-tv/Star\\_Gold\\_HD\\_MOB/WDVLive/index.mpd?
 
   const tokenPlaylist = `#EXTM3U
 #EXTINF:-1 tvg-id="star.gold.hd" group-title="Movies",Star Gold HD
-https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd?__hdnea__=sample-token
+#EXTHTTP:{"cookie":"session=abc; __hdnea__=sample-token"}
+https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd
 `;
   const tokenMock = makeContext(tokenPlaylist);
   const tokenPosts = await getPosts({ filter: "all", page: 1, providerContext: tokenMock.context });
   const tokenStreams = await getStream({ link: tokenPosts[0].link, type: "movie", providerContext: tokenMock.context });
   assert.equal(tokenStreams[0].link,
-    "https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd?__hdnea__=sample-token");
-  assert.equal(tokenStreams[0].headers.Cookie, "__hdnea__=sample-token",
-    "TG IPTV extracts the signed __hdnea__ URL token into the media Cookie header");
-  assert.equal(tokenStreams[0].headers["User-Agent"], "plaYtv/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7",
-    "the fallback media identity must match TG IPTV's embedded Media3 player profile");
+    "https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd?__hdnea__=sample-token",
+    "a token supplied only through EXTHTTP must also be retained on the Jio manifest URL");
+  assert.equal(tokenStreams[0].headers.Cookie, "session=abc; __hdnea__=sample-token",
+    "the signed Jio token must be retained exactly once alongside existing cookies for relative media requests");
+  assert.equal(tokenStreams[0].headers["User-Agent"], "PlayTV/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7",
+    "the fallback media identity must match the current playlist's explicit player profile");
 
   const parsed = parsePlaylist(playlist);
   assert.equal(parsed.length, 6);
@@ -204,8 +207,8 @@ https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd?__hdne
   assert.equal(streams[0].headers.Referer, "https://provider.example/watch");
   assert.equal(streams[1].link, "https://backup.example/live/star/index.m3u8");
   assert.equal(streams[1].headers.Origin, "https://backup.example");
-  assert.equal(streams[1].headers["User-Agent"], "PlayTV/7.1.5",
-    "the Android playback profile must be used when the playlist entry has no explicit UA");
+  assert.equal(streams[1].headers["User-Agent"], "PlayTV/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7",
+    "the Android playback profile must exactly match the UA declared by the live playlist");
   assert.equal(streams[0].headers["User-Agent"], "TestPlayer/1.0",
     "an explicit playlist User-Agent must override the Android fallback");
 
@@ -391,6 +394,7 @@ https://cdn.example/live/shared/entertainment.m3u8
       axios: {
         get: async (url, config = {}) => {
           const parsed = new URL(url);
+          if (parsed.pathname === "/api/public/channels") return { data: [] };
           calls.push({ url, config });
           const response = responses[parsed.pathname];
           if (response instanceof Error) throw response;

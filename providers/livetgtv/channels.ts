@@ -6,7 +6,7 @@ export const playlistUrl = "https://livetvbytg.lovable.app/api/public/playlist.m
 // APK WebView identity used for playlist/API retrieval (Chrome 120, not 126).
 export const ANDROID_USER_AGENT = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
 // TG Hub's Android stream profile is distinct from its playlist-fetching WebView UA.
-export const PLAYBACK_USER_AGENT = "plaYtv/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7";
+export const PLAYBACK_USER_AGENT = "PlayTV/7.1.5 (Linux;Android 8.1.0) ExoPlayerLib/2.11.7";
 export const PLAYLIST_SOURCE_SETTING_KEY = "livetgtv_playlist_source";
 const PLAYLIST_SOURCES = [
   { id: "api", url: playlistUrl },
@@ -352,6 +352,16 @@ function mediaUrl(raw: string, headers: Record<string, string>, baseUrl: string)
   if (pipe >= 0) parseHeaderPayload(raw.slice(pipe + 1), headers);
   const url = new URL(address, baseUrl);
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("Unsupported stream URL");
+
+  // The previous official provider preserved Jio's signed query token and
+  // mirrored it into Cookie for relative DASH/HLS child requests. Some M3Us
+  // carry the same token only in #EXTHTTP, so restore it to the manifest URL.
+  if (/(?:^|\.)cdn\.jio\.com$/i.test(url.hostname) && !url.searchParams.has("__hdnea__")) {
+    const cookieKey = Object.keys(headers).find((key) => key.toLowerCase() === "cookie");
+    const cookie = cookieKey ? headers[cookieKey] : "";
+    const token = cookie.match(/(?:^|;\s*)__hdnea__=([^;]+)/i)?.[1];
+    if (token) url.search += (url.search ? "&" : "?") + "__hdnea__=" + token;
+  }
   return url.href;
 }
 
