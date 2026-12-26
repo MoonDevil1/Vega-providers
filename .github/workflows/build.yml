@@ -10,6 +10,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "tests/test-livetgtv.js"
+      - "tests/test-livetgtv-api.js"
       - "tests/test-livetgtv2.js"
       - "tests/test-jiotv-plus.js"
       - "tests/test-providers.js"
@@ -77,6 +78,8 @@ jobs:
           test -s dist/jiotvplus/settings.js
       - name: Run LiveTGTV playlist regression tests
         run: node tests/test-livetgtv.js
+      - name: Run LiveTGTV detail API and expiry regression tests
+        run: node tests/test-livetgtv-api.js
       - name: Run LiveTGTV2 Windows playlist and metadata tests
         run: node tests/test-livetgtv2.js
       - name: Run Jio TV Plus tests
