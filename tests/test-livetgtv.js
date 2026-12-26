@@ -41,8 +41,9 @@ function makeContext(sourcePlaylist = playlist, kvStore) {
     commonHeaders: {},
     ...(kvStore ? { kvStore } : {}),
     axios: { get: async (url, config = {}) => {
-      calls.push({ url, config });
       const parsedUrl = new URL(url);
+      if (parsedUrl.pathname === "/api/public/channels") return { data: [] };
+      calls.push({ url, config });
       assert.equal(config.headers["User-Agent"],
         "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
         "playlist requests must use the Android user agent from TG IPTV");
@@ -393,6 +394,7 @@ https://cdn.example/live/shared/entertainment.m3u8
       axios: {
         get: async (url, config = {}) => {
           const parsed = new URL(url);
+          if (parsed.pathname === "/api/public/channels") return { data: [] };
           calls.push({ url, config });
           const response = responses[parsed.pathname];
           if (response instanceof Error) throw response;
