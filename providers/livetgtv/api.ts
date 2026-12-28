@@ -6,7 +6,7 @@ import {
   channelSummaries,
   decodeResponseText,
   findChannels as findPlaylistChannels,
-  playlistUrl,
+  channelDetailApiBase,
 } from "./channels";
 
 export interface LiveTgChannelRecord {
@@ -45,7 +45,7 @@ type ApiChannelDetail = {
   sources?: unknown[];
 };
 
-const CHANNEL_DETAIL_BASE = new URL("/api/public/channels/", playlistUrl).href;
+const CHANNEL_DETAIL_BASE = channelDetailApiBase;
 let detailRequestSequence = 0;
 
 function normalize(value: string): string {
