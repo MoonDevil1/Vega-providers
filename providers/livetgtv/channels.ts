@@ -1,6 +1,7 @@
 import { ProviderContext, StreamDrm } from "../types";
 
 export const playlistUrl = "https://livetvbytg.lovable.app/api/public/playlist.m3u";
+export const channelDetailApiBase = "https://livetvbytg.lovable.app/api/public/channels/";
 
 // Android 10 request profile from the supplied TG IPTV APK.
 // APK WebView identity used for playlist/API retrieval (Chrome 120, not 126).
