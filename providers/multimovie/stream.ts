@@ -1,4 +1,4 @@
-import { ProviderContext, Stream } from "../types";
+import { ProviderContext, Stream, TextTracks } from "../types";
 import { getCncStreams } from "./api";
 
 function mediaType(url: string): string {
@@ -13,6 +13,27 @@ function qualityOf(stream: any): string {
   const text = String(stream?.name || "") + " " + String(stream?.title || "");
   const match = text.match(/(?:2160|1440|1080|720|576|540|480|360)p?/i);
   return match ? match[0].replace(/p$/i, "") : "";
+}
+
+function subtitleTracks(stream: any): TextTracks | undefined {
+  if (!Array.isArray(stream?.subtitles)) return undefined;
+  const tracks: TextTracks = stream.subtitles.flatMap((item: any) => {
+    const uri = String(item?.url || item?.uri || "").trim();
+    if (!/^https?:\\/\\//i.test(uri)) return [];
+    const format = String(item?.format || item?.type || uri).toLowerCase();
+    const type = format.includes("ttml") || format.includes("dfxp")
+      ? "application/ttml+xml"
+      : format.includes("srt") || format.includes("subrip")
+        ? "application/x-subrip"
+        : "text/vtt";
+    return [{
+      title: String(item?.title || item?.name || item?.lang || "Subtitles"),
+      language: String(item?.lang || item?.language || "und"),
+      type,
+      uri,
+    }];
+  });
+  return tracks.length ? tracks : undefined;
 }
 
 function isMultiMovies(stream: any): boolean {
@@ -62,6 +83,7 @@ export async function getStream({
       type: mediaType(url),
       ...(quality ? { quality } : {}),
       ...(headers && Object.keys(headers).length ? { headers } : {}),
+      ...(subtitleTracks(item) ? { subtitles: subtitleTracks(item) } : {}),
       ...(behavior.notWebReady ? { tag: "Not Web Ready" } : {}),
       ...(audio ? { tags: ["Audio: " + audio] } : {}),
     });
