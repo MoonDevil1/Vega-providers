@@ -76,6 +76,11 @@ jobs:
           test -s dist/jiotvplus/episodes.js
           test -s dist/jiotvplus/catalog.js
           test -s dist/jiotvplus/settings.js
+          test -s dist/multimovie/catalog.js
+          test -s dist/multimovie/posts.js
+          test -s dist/multimovie/meta.js
+          test -s dist/multimovie/episodes.js
+          test -s dist/multimovie/stream.js
       - name: Run LiveTGTV playlist regression tests
         run: node tests/test-livetgtv.js
       - name: Run LiveTGTV detail API and expiry regression tests
@@ -110,7 +115,7 @@ jobs:
           fi
       - name: Validate generated JavaScript syntax
         run: |
-          for file in dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/episodes.js dist/livetgtv/stream.js dist/livetgtv2/catalog.js dist/livetgtv2/posts.js dist/livetgtv2/meta.js dist/livetgtv2/episodes.js dist/livetgtv2/stream.js dist/livetgtv2/settings.js dist/jiotvplus/catalog.js dist/jiotvplus/posts.js dist/jiotvplus/meta.js dist/jiotvplus/episodes.js dist/jiotvplus/stream.js dist/jiotvplus/settings.js; do
+          for file in dist/livetgtv/catalog.js dist/livetgtv/posts.js dist/livetgtv/meta.js dist/livetgtv/episodes.js dist/livetgtv/stream.js dist/livetgtv2/catalog.js dist/livetgtv2/posts.js dist/livetgtv2/meta.js dist/livetgtv2/episodes.js dist/livetgtv2/stream.js dist/livetgtv2/settings.js dist/jiotvplus/catalog.js dist/jiotvplus/posts.js dist/jiotvplus/meta.js dist/jiotvplus/episodes.js dist/jiotvplus/stream.js dist/jiotvplus/settings.js dist/multimovie/catalog.js dist/multimovie/posts.js dist/multimovie/meta.js dist/multimovie/episodes.js dist/multimovie/stream.js; do
             node --check "$file"
           done
       - name: Publish generated provider bundles
@@ -134,12 +139,13 @@ jobs:
           LIVETGTV_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'livetgtv').version")"
           LIVETGTV2_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'livetgtv2').version")"
           JIOTV_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'jiotvplus').version")"
-          TAG="vega-providers-livetgtv-$LIVETGTV_VERSION-livetgtv2-$LIVETGTV2_VERSION-jiotvplus-$JIOTV_VERSION"
+          MULTIMOVIE_VERSION="$(node -p "require('./manifest.json').find(provider => provider.value === 'multimovie').version")"
+          TAG="vega-providers-livetgtv-$LIVETGTV_VERSION-livetgtv2-$LIVETGTV2_VERSION-jiotvplus-$JIOTV_VERSION-multimovie-$MULTIMOVIE_VERSION"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists."
             exit 0
           fi
           gh release create "$TAG" \
             --target "$(git rev-parse HEAD)" \
-            --title "LiveTGTV $LIVETGTV_VERSION + LiveTGTV2 $LIVETGTV2_VERSION + Jio TV Plus $JIOTV_VERSION" \
-            --notes "LiveTGTV2 uses LiveTVByTG metadata and user-owned playlist playback. LiveTGTV and Jio TV Plus remain independent. Bundles are generated and validated by this workflow."
+            --title "LiveTGTV $LIVETGTV_VERSION + LiveTGTV2 $LIVETGTV2_VERSION + Jio TV Plus $JIOTV_VERSION + MultiMovie $MULTIMOVIE_VERSION" \
+            --notes "MultiMovie uses Cinemeta for catalogue metadata and the configured CNCVerse profile for MultiMoviesProvider streams. LiveTGTV2 uses LiveTVByTG metadata and user-owned playlist playback. Bundles are generated and validated by this workflow."
