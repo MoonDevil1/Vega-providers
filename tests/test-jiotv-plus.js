@@ -5,6 +5,7 @@ const {getMeta}=require("../dist/jiotvplus/meta.js");
 const {getEpisodes}=require("../dist/jiotvplus/episodes.js");
 const {getStream}=require("../dist/jiotvplus/stream.js");
 const {getSettingsSchema}=require("../dist/jiotvplus/settings.js");
+const {getBridgeManifest}=require("../dist/jiotvplus/api.js");
 
 const profile="https://cncverse.dpdns.org/u/test-profile/manifest.json";
 const makeId=(title,poster,nation="News",extra={})=>"cnc:"+Buffer.from("JioTvPlus::"+JSON.stringify([{url:"https://origin.example.test/"+title.replace(/\s+/g,"-")+".m3u8",title,poster,nation,...extra}])).toString("base64");
@@ -101,6 +102,19 @@ function contextFactory(){
 
   const settings=await getSettingsSchema({providerContext:test.ctx});
   assert.equal(settings[0].key,"jiotvplus_manifest_url");
-  assert.equal(settings[0].defaultValue,"https://cncverse.dpdns.org/u/p_nt9abn9ebjjgaf/manifest.json");
+  assert.equal(settings[0].defaultValue,"https://cncverse.dpdns.org/u/p_dldomgt4el0003/manifest.json");
+
+  // The old built-in default is migrated automatically, but a user's custom
+  // profile URL must remain untouched.
+  const migration=contextFactory();
+  migration.ctx.kvStore.get=async key=>key==="jiotvplus_manifest_url"
+    ?"https://cncverse.dpdns.org/u/p_nt9abn9ebjjgaf/manifest.json":undefined;
+  await getBridgeManifest(migration.ctx);
+  assert.ok(migration.calls.some(call=>call.url==="https://cncverse.dpdns.org/u/p_dldomgt4el0003/manifest.json"));
+  const custom=contextFactory();
+  custom.ctx.kvStore.get=async key=>key==="jiotvplus_manifest_url"
+    ?"https://cncverse.dpdns.org/u/custom-profile/manifest.json":undefined;
+  await getBridgeManifest(custom.ctx);
+  assert.ok(custom.calls.some(call=>call.url==="https://cncverse.dpdns.org/u/custom-profile/manifest.json"));
   console.log("Jio TV Plus tests passed: encoded JioTV category extraction, unique genre shelves, search, channel artwork, channel switching, live HLS/DASH mapping, headers, DRM, and manifest settings.");
 })().catch(error=>{console.error(error);process.exitCode=1;});

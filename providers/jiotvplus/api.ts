@@ -37,6 +37,8 @@ export interface BridgeStream {
 }
 
 export const DEFAULT_MANIFEST_URL =
+  "https://cncverse.dpdns.org/u/p_dldomgt4el0003/manifest.json";
+const PREVIOUS_DEFAULT_MANIFEST_URL =
   "https://cncverse.dpdns.org/u/p_nt9abn9ebjjgaf/manifest.json";
 export const MANIFEST_SETTING_KEY = "jiotvplus_manifest_url";
 
@@ -100,7 +102,12 @@ async function getManifestUrl(ctx: ProviderContext): Promise<string> {
   } catch {
     configured = undefined;
   }
-  return normalizeManifestUrl(configured || DEFAULT_MANIFEST_URL);
+  // Migrate users who still have the previous built-in profile saved, while
+  // preserving any manifest URL they explicitly configured themselves.
+  const selected = !configured || configured.trim() === PREVIOUS_DEFAULT_MANIFEST_URL
+    ? DEFAULT_MANIFEST_URL
+    : configured;
+  return normalizeManifestUrl(selected);
 }
 
 function baseFromManifestUrl(url: string): string {
