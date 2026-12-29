@@ -25,5 +25,13 @@
     "type": "global",
     "disabled": false,
     "hasSettings": true
+  },
+  {
+    "display_name": "MultiMovie (CNCVerse)",
+    "value": "multimovie",
+    "version": "1.0.0",
+    "icon": "https://cncverse.dpdns.org/icon-192.png",
+    "type": "global",
+    "disabled": false
   }
 ]
