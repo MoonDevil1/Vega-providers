@@ -19,7 +19,7 @@ function subtitleTracks(stream: any): TextTracks | undefined {
   if (!Array.isArray(stream?.subtitles)) return undefined;
   const tracks: TextTracks = stream.subtitles.flatMap((item: any) => {
     const uri = String(item?.url || item?.uri || "").trim();
-    if (!/^https?:\\/\\//i.test(uri)) return [];
+    if (!/^https?:\/\//i.test(uri)) return [];
     const format = String(item?.format || item?.type || uri).toLowerCase();
     const type = format.includes("ttml") || format.includes("dfxp")
       ? "application/ttml+xml"
