@@ -81,7 +81,7 @@ export async function getCatalogMetas(
   const search = searchQuery.trim()
     ? "/search=" + encodeURIComponent(searchQuery.trim())
     : "";
-  const url = `${CINEMETA_BASE}/catalog/${type}/top${search}/skip=${skip}.json`;
+  const url = `${CINEMETA_BASE}/catalog/${type}/top${search}.json?skip=${skip}`;
   const data = await requestJson(providerContext, url, signal);
   return Array.isArray(data?.metas) ? data.metas : [];
 }
