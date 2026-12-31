@@ -33,5 +33,14 @@
     "icon": "https://cncverse.dpdns.org/icon-192.png",
     "type": "global",
     "disabled": false
+  },
+  {
+    "display_name": "Castle TV",
+    "value": "castletv",
+    "version": "0.1.0",
+    "icon": "https://github.com/NivinCNC/CNCVerse-Cloud-Stream-Extension/raw/refs/heads/master/Logos/CastleTvProvider/icon.png",
+    "type": "global",
+    "disabled": false,
+    "hasSettings": true
   }
 ]
