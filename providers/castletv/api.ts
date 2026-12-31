@@ -1,7 +1,24 @@
 import { ProviderContext } from "../types";
-declare const require: (name: string) => any;
-const CryptoJS = require("crypto-js");
-
+function b64Bytes(value: string): Uint8Array {
+  const raw = typeof atob === "function" ? atob(value) : (globalThis as any).Buffer.from(value, "base64").toString("binary");
+  return Uint8Array.from(raw, (c: string) => c.charCodeAt(0));
+}
+function deriveKey(keyB64: string, suffix: string): Uint8Array {
+  const bytes = Array.from(b64Bytes(keyB64)).concat(Array.from(suffix, c => c.charCodeAt(0)));
+  const key = bytes.slice(0, 16);
+  while (key.length < 16) key.push(0);
+  return new Uint8Array(key);
+}
+export async function decrypt(encrypted: string, securityKey: string, suffix: string): Promise<any> {
+  const key = deriveKey(securityKey, suffix);
+  const cryptoApi = (globalThis as any).crypto;
+  if (!cryptoApi?.subtle) throw new Error("Castle TV: this Vega runtime does not expose WebCrypto AES-CBC");
+  const cryptoKey = await cryptoApi.subtle.importKey("raw", key, { name: "AES-CBC" }, false, ["decrypt"]);
+  const bytes = b64Bytes(encrypted.trim());
+  const plain = await cryptoApi.subtle.decrypt({ name: "AES-CBC", iv: key }, cryptoKey, bytes);
+  const json = new TextDecoder().decode(plain);
+  return JSON.parse(json);
+}
 export const BASE = "https://api.hlowb.com";
 export const SUFFIX_KEY = "castletv_key_suffix";
 const CHANNEL = "IndiaA";
@@ -70,7 +87,7 @@ export async function getDecrypted<T>(ctx: ProviderContext, url: string, key: st
   const raw = await request(ctx, url, undefined, signal);
   let encrypted = raw;
   try { encrypted = (JSON.parse(raw) as Wrapped<string>).data || raw; } catch {}
-  return decrypt(encrypted, key, suffix) as T;
+  return await decrypt(encrypted, key, suffix) as T;
 }
 export function endpoint(path: string): string {
   return `${BASE}${path}`;
@@ -95,7 +112,7 @@ export async function fetchVideo(ctx: ProviderContext, movieId: string, episodeI
   const url = endpoint(`/film-api/v2.0.1/movie/getVideo2?clientType=1&packageName=${PACKAGE}&channel=${CHANNEL}&lang=en-US`);
   const body = { movieId: Number(movieId), episodeId: Number(episodeId), resolution, languageId: languageId ?? 0 };
   const raw = await request(ctx, url, body, signal);
-  return decrypt(raw, key, suffix) as CastleStreamData;
+  return await decrypt(raw, key, suffix) as CastleStreamData;
 }
 export function yearOf(timestamp?: number): string {
   return timestamp ? String(new Date(timestamp).getFullYear()) : "";
