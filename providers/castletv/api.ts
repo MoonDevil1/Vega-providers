@@ -110,9 +110,9 @@ export async function fetchSearch(ctx: ProviderContext, query: string, page: num
 }
 export async function fetchVideo(ctx: ProviderContext, movieId: string, episodeId: string, resolution: number, languageId: number | undefined, key: string, suffix: string, signal?: AbortSignal): Promise<CastleStreamData> {
   const url = endpoint(`/film-api/v2.0.1/movie/getVideo2?clientType=1&packageName=${PACKAGE}&channel=${CHANNEL}&lang=en-US`);
-  const body = { movieId: Number(movieId), episodeId: Number(episodeId), resolution, languageId: languageId ?? 0 };
+  const body: Record<string, string> = { mode: "1", appMarket: "GuanWang", clientType: "1", woolUser: "false", apkSignKey: "ED0955EB04E67A1D9F3305B95454FED485261475", androidVersion: "13", movieId, episodeId, isNewUser: "true", resolution: String(resolution), packageName: PACKAGE };\n  if (languageId !== undefined) body.languageId = String(languageId);
   const raw = await request(ctx, url, body, signal);
-  return await decrypt(raw, key, suffix) as CastleStreamData;
+  const result = await decrypt(raw, key, suffix);\n  return (result?.data || result) as CastleStreamData;
 }
 export function yearOf(timestamp?: number): string {
   return timestamp ? String(new Date(timestamp).getFullYear()) : "";
