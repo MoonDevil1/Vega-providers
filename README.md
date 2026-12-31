@@ -2,6 +2,15 @@
 
 Community providers for Vega.
 
+
+## Castle TV
+
+- Standalone Castle TV integration using Castle's own API at `https://api.hlowb.com`; it does not call CNCVerse or depend on a CNCVerse manifest.
+- Supports home shelves, search, title metadata, season/episode navigation, subtitles returned by Castle, and HLS playback links with the Castle request headers.
+- Castle API responses are AES-CBC encrypted. Configure the authorized Castle API key suffix in the provider's settings before using catalogue, search, metadata, or playback. The suffix is deliberately not bundled or copied from another app.
+- Catalogue artwork and titles are supplied by Castle; no external catalogue bridge is used.
+- Playback currently exposes the source URL and its upstream headers directly. Multi-audio track extraction and adaptive quality expansion remain future work.
+
 ## LiveTGTV
 
 - Catalogue metadata and playlist fallback streams come from the LiveTVByTG extended M3U: [primary playlist](https://livetvbytg.lovable.app/api/public/playlist.m3u). Automatic fallback endpoints are `/playlist.m3u` and `/tv.m3u`.
